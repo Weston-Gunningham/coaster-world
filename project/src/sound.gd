@@ -234,8 +234,9 @@ func _everywhere(dt: float) -> void:
 	_chat -= dt
 	if _chat <= 0.0: # somebody laughs
 		_chat = randf_range(3.0, 11.0) / (0.5 + many)
-		if many > 0.15 and g.speed > 0:
-			var q: Guest = g.park.crowd.people[randi() % g.park.crowd.people.size()]
+		var all: Array = g.park.crowd.people
+		if many > 0.15 and g.speed > 0 and not all.is_empty(): # the count may still be that of the park before, and a new park has nobody
+			var q: Guest = all[randi() % all.size()]
 			if q.kind == "" and q.joy > 62.0: at("laugh" if randf() < 0.75 else "cheer", q.from, -13.0, randf_range(0.85, 1.3))
 
 # ---- music
