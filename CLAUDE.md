@@ -20,7 +20,7 @@
 | Tools | `tools/` | What the player holds: paths, placing, the track designer, land, scenery, clearing |
 | Menus | `ui/ui.gd`, `hud.gd`, `page.gd` | The look, what lies over the park, one page |
 | | `ui/pages.gd`, `office.gd`, `title.gd`, `floats.gd` | Building pages, company pages, first screen, floating labels |
-| Online | `net/net.gd`, `../server.mjs`, `../store.mjs` | See [ONLINE](ONLINE.md) |
+| Online | `net/net.gd`, `../server.mjs`, `../store.mjs`, `../render.yaml` | See [ONLINE](ONLINE.md) |
 | Saving | `save.gd` | Parks on this device and settings |
 | Shaders | `project/shaders/` | One paint for everything solid, people on the graphics chip, outlines, the 164-colour palette |
 | Pictures, letters, sound | `../tools/*.mjs` | Draw and write `project/art` and `project/audio`. No packages needed |

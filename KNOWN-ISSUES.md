@@ -2,7 +2,7 @@
 
 | Gap | Detail |
 |---|---|
-| The site forgets shared parks when it sleeps | Until it has a database. After 15 minutes without players the free server sleeps and loses its disk. A park comes back when somebody who has played it opens it. See [ONLINE](ONLINE.md) |
+| The database for shared parks ends on 2027-01-22 | A free database on Render lives for 30 days. After that the site forgets shared parks when it sleeps, and a park comes back when somebody who has played it opens it. The ways on are in [ONLINE](ONLINE.md) |
 | The first visit after a quiet spell waits about a minute | The free server is waking up |
 | Never tried on a real phone | Checked at phone sizes on a computer. Touch feel, heat and frame rate are unknown |
 | Sound never heard by a person | It plays, and its loudness was measured. Whether it sounds good is unknown |

@@ -57,6 +57,7 @@ func _step(s: String) -> void:
 	var x := a[1] if a.size() > 1 else ""
 	match a[0]:
 		"title": pass
+		"drop": g.title_._drop({ id = "none", title = x.replace("_", " "), code = "BCDFGHJK" }) # the question before a shared park is deleted
 		"new":
 			Land.new().make(7, "meadow")
 			g.begin("Willow Bay", x == "free", 7)

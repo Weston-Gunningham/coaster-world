@@ -14,7 +14,7 @@
 | The code in a link is the only key to a park | No accounts, so sending a link is enough. Anyone who has it can change the park. There is a second link for looking only |
 | Every player also keeps a copy | The park survives if the server loses it |
 | Files or Postgres for storage | Files for this computer and for a host with a disk, Postgres for a free host without one |
-| A free server that sleeps, with a database elsewhere | It costs nothing. The price is about a minute of waiting after a quiet spell, so the game keeps ringing for 100 seconds |
+| A free server that sleeps, with a free database beside it | It costs nothing and needs no other account. The price is up to a minute of waiting after a quiet spell, so the game keeps ringing for 100 seconds, and a database that ends after 30 days, so the server can go on without it |
 | Browser first, Windows second | A link works on any phone. No app store needed |
 | A playground beside the real game | For building without money and waiting |
 | Phones: full picture, few buttons, fingers on the park itself | The owner's wish for phone games |

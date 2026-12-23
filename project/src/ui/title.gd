@@ -124,13 +124,17 @@ func _parks(v: VBoxContainer) -> void:
 		var w := UI.col(1)
 		UI.put(w, [UI.text(str(q.title), "bold"), UI.text("%s, %s" % [Company.RANKS[clampi(int(q.get("rank", 0)), 0, 7)].name if not q.get("free", false) else "Playground", UiText.money(q.get("cash", 0))], "text", UI.SOFT), UI.text("Code %s" % q.code if str(q.get("code", "")) != "" else "On this device", "text", UI.BLUE if str(q.get("code", "")) != "" else UI.SOFT)])
 		var h := UI.row(3)
-		UI.put(h, [Pages.card("", w, _load.bind(q.id), 42), UI.button("", "paper", func() -> void: g.hud.sure("Delete %s?" % q.title, "It will be gone from this device." + (" The shared copy stays online." if str(q.get("code", "")) != "" else ""), "Delete", func() -> void:
-			Save.drop(q.id)
-			_go("parks" if not Save.list().is_empty() else "home")), "i_bin")])
+		UI.put(h, [Pages.card("", w, _load.bind(q.id), 42), UI.button("", "paper", _drop.bind(q), "i_bin")])
 		u.add_child(h)
 	s.add_child(u)
 	v.add_child(s)
 	v.add_child(UI.button("Back", "paper", _go.bind("home"), "", "text"))
+func _drop(q: Dictionary) -> void:
+	var words := "It will be gone from this device."
+	if str(q.get("code", "")) != "": words += " Its link still works for now, but parks are not kept online forever."
+	g.hud.sure("Delete %s?" % q.title, words, "Delete", func() -> void:
+		Save.drop(q.id)
+		_go("parks" if not Save.list().is_empty() else "home"))
 func _load(id: String) -> void:
 	var info := Save.info(id)
 	if str(info.get("code", "")) != "": # the server may have a newer one, when somebody else has been playing

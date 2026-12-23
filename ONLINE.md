@@ -45,8 +45,9 @@ Limits: 8 people, 4 MB a state, 600 remembered commands, 30 new parks an hour fr
 | nothing | the folder `data/` beside the server |
 | `DATA_DIR=/path` | that folder |
 | `DATABASE_URL=postgres://...` | a Postgres database, in the table `coaster_parks`, which it makes itself |
+| `DATABASE_UNTIL=2027-01-22` as well | the database. When it no longer answers after that day, the folder |
 
-Both ways pass the same tests. To run them on a database: `TEST_DATABASE_URL=postgres://... node --test tests/server.test.mjs`. Use an empty one, the tests delete every park in it.
+Both ways pass the same tests. One more, about the last day of a database, runs only on a real one. To run them on a database: `TEST_DATABASE_URL=postgres://... node --test tests/server.test.mjs`. Use an empty one, the tests delete every park in it.
 
 ## Where it runs
 
@@ -57,20 +58,26 @@ Live since 2026-12-23 at https://coaster-world.onrender.com, a free web service 
 | Build | `npm ci && npm run squeeze` |
 | Start | `npm start` |
 | Health check | `/health` |
-| `DATABASE_URL` | Not set yet. The owner enters it, see below |
+| `DATABASE_URL` | Comes from the database below, by itself |
+| `DATABASE_UNTIL` | `2027-01-22` |
 
 The free plan sleeps after 15 minutes without players. Render says it needs about a minute to wake up. Tried once, on 2026-12-23, it took 12 seconds. The game waits up to 100 seconds for it. The plan includes 5 GB of traffic a month, and a first visit takes about 11 MB, so that is about 450 first visits. Browsers keep the files afterwards, also after a new release, as long as a file is still the same.
 
-### Still to do: the database
+### The database
 
-A free server loses its disk whenever it sleeps. Without a database a shared park is then gone from the server, and comes back only when somebody who has played it opens it again. With a database parks are kept for good.
+A free server loses its disk whenever it sleeps. That is why shared parks are kept in a database: `coaster-world-parks`, a free Postgres on Render in Ohio, made on 2026-12-23. Only the site can reach it. `render.yaml` describes the site and the database, and Render hands the address with its password to the server by itself.
 
-1. Make a free account at https://neon.com and a project in it. Region: AWS US East 2 (Ohio), close to the server.
-2. Press **Connect** in the project and copy the connection string. It starts with `postgresql://`. It holds a password, so it goes nowhere but into the next step.
-3. On Render open **coaster-world**, then **Environment**, then **Add variable**. The key is `DATABASE_URL`, the value is the connection string. Save with **Save and deploy**.
-4. It works when the log on Render says `parks in database` and `database: ready`.
+It works when the log on Render says `parks in database` and `database: ready, until 2027-01-22`. The server makes its table itself. It also serves the game when the database cannot be reached. Then shared parks do not open, and a park that is open stays in the server until the database takes it.
 
-The server makes its table itself. It also starts, and serves the game, when the database cannot be reached. Then only shared parks do not open.
+**The database ends on 2027-01-22.** Render keeps a free one for 30 days, then locks it, and deletes it 14 days later. There are no backups. The site goes on: parks are kept in the folder again, so the server forgets them whenever it sleeps, and a park is back as soon as somebody who has played it opens it. The ways on, best before that day:
+
+| Way | What to do |
+|---|---|
+| Another free one, for 30 days | Delete `coaster-world-parks` on Render, since only one free database is allowed. In `render.yaml` give the database a new name in both places and a new last day. Push, then apply it. Parks come back when somebody who has played them opens them |
+| Keep this one | Choose a paid plan for it on Render: $6 a month and $0.30 for each GB. This still works in the 14 days after its end. Write the same plan into `render.yaml` and take `DATABASE_UNTIL` out. Render's pages imply that the parks in it stay, but do not say so |
+| A free one without a last day | The owner makes a free account at https://neon.com and a project in AWS US East 2 (Ohio), presses **Connect** and copies the address. In `render.yaml` the database and `DATABASE_UNTIL` go, and `sync: false` replaces `fromDatabase`. After applying it, the owner enters the address on Render as `DATABASE_URL` |
+
+A change in `render.yaml` does not apply by itself. It is applied on Render under **Blueprints**, **Coaster World**, with a manual sync.
 
 ### Other ways, and what they cost
 
@@ -78,9 +85,9 @@ Checked on the hosts' own pages on 2026-12-23.
 
 | Way | A month | What it means |
 |---|---|---|
-| Render free web service + free Neon database | $0 | The way chosen here. Needs a Neon account, no card |
+| Render free web service + free Render database | $0 | The way chosen here. The database ends after 30 days |
+| Render free web service + free Neon database | $0 | Needs a Neon account, no card. The database has no last day |
 | Render paid web service with a 1 GB disk | $7.25 | Never sleeps, needs no database. Set `DATA_DIR` to the disk |
-| Render free web service + paid Render database | from $6 | Sleeps |
-| Render free web service + free Render database | $0 | The database is deleted after 30 days and a 14 day grace period |
+| Render free web service + paid Render database | about $6.30 | Sleeps |
 
 A Windows copy for another address: `node tools/build.mjs windows server=https://...`. The address stays in `project/server.txt`.

@@ -151,6 +151,7 @@ export async function start({ port = Number(process.env.PORT) || 8792, root = pa
   async function close(R) {
     await flush(R, true);
     if (R.people.size || rooms.get(R.rec.code) !== R) return;
+    if (R.dirty) { R.shut = setTimeout(() => close(R), linger); R.shut.unref(); return; } // the store did not take it: this is the newest copy, so it stays
     rooms.delete(R.rec.code);
     looks.delete(R.rec.look);
   }

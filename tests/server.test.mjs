@@ -315,6 +315,67 @@ test('when the time of a free database is over, the folder takes its place', asy
   await fs.rm(dir, { recursive: true, force: true });
 });
 
+test('a park that is open when the database ends moves to the folder', { skip: !process.env.TEST_DATABASE_URL && 'needs a real database' }, async () => {
+  const to = new URL(process.env.TEST_DATABASE_URL), real = [Number(to.port) || 5432, to.hostname], lines = new Set();
+  const gate = net.createServer((l) => { // stands between the server and the database, so that it can be shut
+    const r = net.connect(...real);
+    for (const [a, b] of [[l, r], [r, l]]) { lines.add(a); a.on('error', () => {}); a.on('close', () => b.destroy()); a.pipe(b); }
+  });
+  await new Promise((ok) => gate.listen(0, '127.0.0.1', ok));
+  to.host = `127.0.0.1:${gate.address().port}`;
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'cw-')), end = Date.now() + 1500;
+  const env = { DATABASE_URL: to.href, DATABASE_UNTIL: new Date(end).toISOString(), DATA_DIR: dir };
+  let W = await world({ store: await openStore(env) });
+  const a = new Player(W.s.port, 'Ann'), { code } = await a.make(park('before the end'));
+  await nap(end - Date.now() + 50);
+  gate.close();
+  for (const l of lines) l.destroy();
+  a.snap(park('after the end'));
+  await nap(400);
+  a.end();
+  await nap(60);
+  await W.end();
+  const direct = await openStore({ DATABASE_URL: process.env.TEST_DATABASE_URL });
+  assert.equal(word((await direct.find(code)).blob), 'before the end');
+  await direct.close();
+  W = await world({ store: await openStore(env) }); // the next morning
+  const b = new Player(W.s.port, 'Bo');
+  await b.join(code);
+  assert.equal(b.park, 'after the end');
+  b.end();
+  await W.end();
+  await fs.rm(dir, { recursive: true, force: true });
+});
+
+test('a park stays in the server until its store takes it', async () => {
+  const kept = new Map();
+  let down = false;
+  const up = () => { if (down) throw new Error('down for a moment, as the test wants'); };
+  const store = {
+    kind: 'test',
+    async find(code) { up(); return [...kept.values()].find((r) => r.code === code || r.look === code) ?? null; },
+    async put(rec) { up(); kept.set(rec.code, rec); },
+    async close() {},
+  };
+  const W = await world({ store }), a = new Player(W.s.port, 'Ann'), { code } = await a.make(park('first'));
+  await nap(60);
+  down = true;
+  a.snap(park('newest'));
+  await nap(60);
+  a.end();
+  await nap(700); // far longer than an empty park stays open
+  assert.equal(word(kept.get(code).blob), 'first');
+  const b = new Player(W.s.port, 'Bo'); // still down
+  await b.join(code);
+  assert.equal(b.park, 'newest');
+  b.end();
+  down = false;
+  await nap(700);
+  assert.equal(word(kept.get(code).blob), 'newest');
+  assert.equal(W.s.rooms.size, 0, 'and then it is closed');
+  await W.end();
+});
+
 test('the newer copy wins', async () => {
   const W = await world(), a = new Player(W.s.port, 'Ann');
   const { code, look } = await a.make(park('server'));
