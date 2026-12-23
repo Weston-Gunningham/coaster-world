@@ -294,6 +294,27 @@ test('a database that never answers does not hold up the page', async () => {
   await W.end();
 });
 
+test('when the time of a free database is over, the folder takes its place', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'cw-'));
+  const over = { DATABASE_URL: 'postgres://a:b@127.0.0.1:1/x?sslmode=disable', DATABASE_UNTIL: '2001-01-01', DATA_DIR: dir };
+  let W = await world({ store: await openStore(over) });
+  const a = new Player(W.s.port, 'Ann'), { code } = await a.make(park('kept'));
+  a.end();
+  await W.end();
+  W = await world({ store: await openStore(over) });
+  const b = new Player(W.s.port, 'Bo');
+  await b.join(code);
+  assert.equal(b.park, 'kept');
+  b.end();
+  await W.end();
+  W = await world({ store: await openStore({ ...over, DATABASE_UNTIL: '2999-01-01' }) }); // before that day it is only a pause
+  const c = new Player(W.s.port, 'Cy');
+  assert.deepEqual(await c.join(code), { t: 'no', why: 'broken' });
+  c.end();
+  await W.end();
+  await fs.rm(dir, { recursive: true, force: true });
+});
+
 test('the newer copy wins', async () => {
   const W = await world(), a = new Player(W.s.port, 'Ann');
   const { code, look } = await a.make(park('server'));

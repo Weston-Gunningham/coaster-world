@@ -1,4 +1,5 @@
 // Where shared parks are kept: a folder (DATA_DIR) or a Postgres database (DATABASE_URL). Both know two things: find and put.
+// A free database only lives for a while. DATABASE_UNTIL is its last day. After that, when it no longer answers, the folder takes its place.
 // A record: { code, look, rev, saved, info, blob }. code lets people build, look only lets them look round.
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -7,7 +8,8 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 export async function openStore(env = process.env) {
-  return env.DATABASE_URL ? database(address(env.DATABASE_URL)) : folder(env.DATA_DIR || path.join(HERE, 'data'));
+  const near = () => folder(env.DATA_DIR || path.join(HERE, 'data'));
+  return env.DATABASE_URL ? database(address(env.DATABASE_URL), env.DATABASE_UNTIL, near) : near();
 }
 
 /** The address of a database, also out of a pasted line like psql 'postgresql://...'. The database's certificate is always checked. */
@@ -54,7 +56,7 @@ async function folder(dir) {
   };
 }
 
-async function database(url) {
+async function database(url, until, near) {
   const { default: pg } = await import('pg');
   const pool = new pg.Pool({ connectionString: url, max: 4, idleTimeoutMillis: 30000, connectionTimeoutMillis: 10000 });
   pool.on('error', (e) => console.error('database:', e.message));
@@ -68,14 +70,16 @@ async function database(url) {
           code text primary key, look text unique not null, rev integer not null, saved bigint not null, info jsonb not null, blob bytea not null)`);
         return;
       } catch (e) {
-        if (i === 3) throw e;
+        if (i === 3 || over()) throw e;
         await new Promise((r) => setTimeout(r, i * 300));
       }
     }
   }
-  ready().then(() => console.log('database: ready'), (e) => console.error('database: cannot be reached.', e.message));
-  return {
-    kind: 'database',
+  // Before its last day a silent database is only a pause: nobody may bring back an older copy of a park meanwhile. After it, it is gone.
+  const over = () => Date.now() > Date.parse(until);
+  let moving = null;
+  const leave = (e) => moving ??= near().then((f) => { now = f; console.error(`database: its time is over (${e.message}). Parks in ${f.kind} from now on.`); });
+  const kept = {
     async find(code) {
       await ready();
       const { rows } = await pool.query('select code, look, rev, saved, info, blob from coaster_parks where code = $1 or look = $1 limit 1', [code]);
@@ -86,6 +90,16 @@ async function database(url) {
       await pool.query(`insert into coaster_parks (code, look, rev, saved, info, blob) values ($1, $2, $3, $4, $5, $6)
         on conflict (code) do update set rev = excluded.rev, saved = excluded.saved, info = excluded.info, blob = excluded.blob`, [code, look, rev, Math.round(saved), info, blob]);
     },
-    async close() { await pool.end(); },
   };
+  let now = kept;
+  const ask = async (what, x) => {
+    const who = now;
+    try { return await who[what](x); } catch (e) {
+      if (who !== kept || !over()) throw e;
+      await leave(e);
+      return now[what](x);
+    }
+  };
+  ready().then(() => console.log(`database: ready${until ? ', until ' + until : ''}`), (e) => over() ? leave(e) : console.error('database: cannot be reached.', e.message));
+  return { kind: 'database', find: (code) => ask('find', code), put: (rec) => ask('put', rec), async close() { await pool.end(); } };
 }
