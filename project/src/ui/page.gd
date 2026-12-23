@@ -19,6 +19,9 @@ func open(game: Game, wide: float) -> Page:
 func make() -> void: pass
 func gone() -> void: pass
 func rebuild() -> void:
+	if not is_inside_tree(): # put away while it was asking something: the page in its place needs it
+		if g.hud.page: g.hud.page.rebuild()
+		return
 	for c in get_children():
 		remove_child(c)
 		c.queue_free()

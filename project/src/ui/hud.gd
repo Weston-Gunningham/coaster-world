@@ -20,6 +20,7 @@ var floats := Floats.new()
 var toasts := UI.col(3)
 var dim := ColorRect.new()
 var modal: Control = null
+var _asking: Array[Page] = []       # pages that were put away while their question was open
 var _body := UI.Scroller.new()
 var _title: Label
 var _back: Button
@@ -240,11 +241,15 @@ func open(make: Callable, fresh := true) -> void:
 	if fresh: stack.clear()
 	stack.append(make)
 	_show()
+func _put_away() -> void: # the page that is open
+	if page == null: return
+	page.gone()
+	_body.remove_child(page)
+	if modal: _asking.append(page) # it has asked something, and the answer goes to it
+	else: page.queue_free()
+	page = null
 func _show() -> void:
-	if page:
-		page.gone()
-		_body.remove_child(page)
-		page.queue_free()
+	_put_away()
 	page = stack[-1].call()
 	var was := sheet.visible
 	sheet.visible = true
@@ -268,11 +273,7 @@ func back() -> void:
 	stack.pop_back()
 	_show()
 func close() -> void:
-	if page:
-		page.gone()
-		_body.remove_child(page)
-		page.queue_free()
-	page = null
+	_put_away()
 	stack.clear()
 	sheet.visible = false
 	g.world.mark([]) if g.tool == null else null
@@ -352,6 +353,8 @@ func shut_modal() -> void:
 		modal = null
 	dim.visible = false
 	for c in dim.gui_input.get_connections(): dim.gui_input.disconnect(c.callable)
+	for p in _asking: p.queue_free()
+	_asking.clear()
 func sure(title_: String, words: String, yes: String, cb: Callable, col := "coral") -> void:
 	ask(title_, UI.mid(UI.text(words, "text", UI.INK, true)), [["Keep it", "paper", Callable()], [yes, col, cb]])
 ## Asks for a few letters. Phones get their own box because the on-screen keyboard is unreliable inside a game.

@@ -29,6 +29,7 @@ export async function start({ port = Number(process.env.PORT) || 8792, root = pa
   const server = http.createServer((q, r) => {
     let p;
     try { p = decodeURIComponent(new URL(q.url, 'http://x').pathname); } catch { r.writeHead(400).end(); return; }
+    if (q.method === 'POST' && p === '/oops') { oops(q, r); return; }
     if (q.method !== 'GET' && q.method !== 'HEAD') { r.writeHead(405).end(); return; }
     if (p === '/health') { r.writeHead(200, { 'content-type': 'text/plain' }).end('ok'); return; }
     if (p === '/' || p === '/index.html') { page(q, r, ''); return; }
@@ -41,6 +42,23 @@ export async function start({ port = Number(process.env.PORT) || 8792, root = pa
     if (!f.startsWith(root + path.sep)) { r.writeHead(403).end(); return; }
     file(q, r, f);
   });
+
+  /** A page says that its game broke down. That makes one line in the log, so that somebody can find the mistake: no address, no name, no code, and at most 20 an hour. */
+  let told = [];
+  function oops(q, r) {
+    let s = '';
+    q.on('data', (d) => { if (s.length < 4000) s += d; });
+    q.on('end', () => {
+      r.writeHead(204).end();
+      told = told.filter((t) => Date.now() - t < 3600000);
+      let d;
+      try { d = JSON.parse(s); } catch { return; }
+      if (told.length >= 20 || !d?.what) return;
+      told.push(Date.now());
+      const plain = (t, most) => String(t ?? '').replace(/[^\x20-\x7e]+/g, ' ').replace(new RegExp(`[${ABC}]{8,}`, 'g'), '...').slice(0, most);
+      console.error(`a game stopped: ${plain(d.what, 900)} [${plain(d.was, 200)}; ${plain(Number(d.age), 9)} s after its start; ${plain(q.headers['user-agent'], 200)}]`);
+    });
+  }
 
   /** A mark for what a file holds, not for its date: after a new release nobody fetches 11 MB again for a file that is still the same. */
   const tags = new Map(); // file -> { key, tag }

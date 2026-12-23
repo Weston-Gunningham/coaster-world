@@ -102,6 +102,7 @@ func keep_options() -> void: Save.keep_options(set_)
 # ================================================================ starting and stopping
 func to_title() -> void:
 	if playing: save()
+	if riding: stop_riding()
 	net.leave()
 	drop_tool(false)
 	hud.close()
@@ -201,7 +202,9 @@ func _go() -> void:
 	hud.hide_all(false)
 	hud.toolbar()
 	hud._goal_key = ""
+	hud.shut_modal() # a question from the first screen
 	enter()
+	_tell()
 func welcome(r: Dictionary) -> void:
 	if r.away < 120.0 or (r.paid <= 0.0 and r.done.is_empty()): return
 	var v := UI.col(4)
@@ -211,7 +214,8 @@ func welcome(r: Dictionary) -> void:
 	hud.ask("Welcome back", v, [["Lovely", "green"]])
 ## Shows the park the company is in now.
 func enter() -> void:
-	drop_tool(false)
+	if riding: stop_riding()
+	drop_tool()
 	following = null
 	if _shown and is_instance_valid(_shown):
 		if _shown.news.is_connected(_news): _shown.news.disconnect(_news)
@@ -388,6 +392,7 @@ func stop_riding() -> void:
 	riding = false
 	_seat = null
 	view.ride = null
+	view.step(0.0) # the labels come back at once, and need the camera of the park
 	hud.riding_bar(false)
 func next_seat() -> void: _seat_no += 1
 
@@ -610,7 +615,7 @@ func _tap(p: Vector2) -> void:
 func _key(e: InputEventKey) -> void:
 	if _typing(): return
 	if tool and tool.keyed(e): return
-	if e.echo: return
+	if e.echo or (riding and not e.keycode in [KEY_ESCAPE, KEY_SPACE, KEY_F11]): return # nothing to build with in a seat
 	match e.keycode:
 		KEY_Q: rotate_view(1)
 		KEY_E: rotate_view(-1)
@@ -651,6 +656,7 @@ func _process(delta: float) -> void:
 		_second += delta
 		if _second >= 1.0:
 			_second = 0.0
+			_tell()
 			if playing:
 				co.tick()
 				co.played += 1.0
@@ -673,6 +679,15 @@ func _process(delta: float) -> void:
 	if playing:
 		_save_in -= delta
 		if _save_in <= 0.0: save()
+## Tells the page what is going on, for the one line it sends when the game breaks down. No names and no codes.
+func _tell() -> void: if OS.has_feature("web"): JavaScriptBridge.eval("window.cwWas=" + JSON.stringify(doing()), true)
+func doing() -> String:
+	if not playing: return "first screen"
+	var at := "none"
+	for s: GDScript in [Pages, Office]:
+		var all := s.get_script_constant_map()
+		for k: String in all: if hud.page and all[k] is Script and all[k] == hud.page.get_script(): at = k
+	return "park of %d, %d people, %d rides, page %s, tool %s, speed %d, %s, %d x %d" % [co.parks.size(), park.crowd.count, park.rides.size(), at, tool.get_script().get_global_name() if tool else "none", speed, "alone" if net.state == "off" else net.state, _win.x, _win.y]
 func _wet(dt: float) -> void:
 	var want := clampf(park.rain * 0.1, 0.0, 1.0) if park else 0.0
 	_wetness = move_toward(_wetness, want, dt * 0.4)

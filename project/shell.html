@@ -26,6 +26,14 @@ canvas{display:block;outline:none;image-rendering:pixelated;touch-action:none}
 #bar i{display:block;height:100%;width:0;background:repeating-linear-gradient(90deg,#d8443f 0 12px,#232144 12px 16px)}
 #edge{position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 #msg{max-width:34ch;min-height:3em}
+#stop{box-sizing:border-box;width:min(24em,calc(100vw - 32px));padding:20px;border:4px solid #fff6e2;background:#232144;color:#fff6e2;font:700 16px/1.5 ui-monospace,Menlo,Consolas,monospace;text-align:center}
+#stop::backdrop{background:rgba(35,33,68,.7)}
+#stop b{font-size:20px;line-height:1.3}
+#stop p{margin:12px 0}
+#stop button{display:block;width:100%;min-height:48px;margin-top:12px;border:4px solid #fff6e2;background:none;color:inherit;font:inherit;cursor:pointer}
+#stop b~button{background:#2f7a3c}
+#stop button~button{background:none}
+#stop button:focus-visible{outline:4px solid #f2bc52;outline-offset:2px}
 </style>
 $GODOT_HEAD_INCLUDE
 </head>
@@ -66,8 +74,64 @@ if (matchMedia('(pointer:coarse)').matches) addEventListener('touchend', () => {
   try { const p = (r.requestFullscreen || r.webkitRequestFullscreen).call(r, { navigationUI: 'hide' }); if (p && p.catch) p.catch(() => {}); } catch {}
 }, { once: true });
 
+// When the game breaks down, or the device takes its picture away: say so, and show the way back. Parks are saved every half minute and whenever somebody leaves the page.
+// The site's log gets one line about what broke, see "When a game stops" in ONLINE.md.
+let over = false;
+const stopped = (title, words, e) => {
+  if (over) return;
+  over = true;
+  el('load')?.remove();
+  const d = document.createElement('dialog'), add = (tag, t) => { const x = document.createElement(tag); x.textContent = t; d.append(x); return x; };
+  d.id = 'stop';
+  add('b', title);
+  const p = add('p', words);
+  add('button', 'Carry on').onclick = () => location.reload();
+  if (location.pathname !== '/') add('button', 'First screen').onclick = () => location.assign('/');
+  d.addEventListener('cancel', (q) => q.preventDefault());
+  document.body.append(d);
+  if (d.showModal) d.showModal(); else d.setAttribute('open', ''); // above everything, also above a game that fills the screen
+  const what = e ? [e.name, e.message, ...String(e.stack || '').split('\n').filter((l) => /:\d|:0x/.test(l)).slice(0, 8).map((l) => l.trim().replace(/\S*\//g, ''))].filter(Boolean).join(' | ') : title;
+  fetch('/oops', { method: 'POST', keepalive: true, body: JSON.stringify({ what, was: window.cwWas || '', age: Math.round(performance.now() / 1000) }) })
+    .then((r) => { if (r.ok) p.textContent += ' The site has noted what broke.'; }, () => {});
+};
+let frames = 0; // an error in the page's half of the engine may stop the game or not, so there we look whether pictures still come
+const draw = requestAnimationFrame.bind(window);
+window.requestAnimationFrame = (f) => draw((t) => { frames++; f(t); });
+const broken = (e) => {
+  const end = () => stopped('Sorry, the game stopped', 'Everything up to about half a minute ago is saved.', e);
+  if (e instanceof WebAssembly.RuntimeError) { end(); return; }
+  if (!/wasm|call stack|too much recursion/i.test(`${e?.message} ${e?.stack}`)) return;
+  const was = frames;
+  let still = 0;
+  const look = setInterval(() => {
+    if (frames === was && (document.hidden || ++still < 2)) return;
+    clearInterval(look);
+    if (frames === was) end();
+  }, 1000);
+};
+addEventListener('error', (e) => broken(e.error));
+addEventListener('unhandledrejection', (e) => broken(e.reason));
+el('canvas').addEventListener('webglcontextlost', (e) => { // the engine would only show an alert
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  window.cwHidden?.(true); // saves the park
+  el('canvas').style.visibility = 'hidden'; // the browser puts a broken picture there
+  stopped('The picture is gone', 'Your device needed the memory for something else. Your park is saved.');
+});
+
 // On this computer only: ?opt=prof=1 hands options to the game, see main.gd.
 if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { const o = new URLSearchParams(location.search).get('opt'); if (o) CONF.args = [...(CONF.args || []), '--', ...o.split(' ')]; }
+// For every kind of paint the engine first prepares four versions that know lamps, spotlights and light areas. This game has none of those and never draws with them,
+// but on Windows a browser works up to four seconds on each: half a minute before a first visitor sees anything. So they get an empty program instead.
+if (window.WebGL2RenderingContext) {
+  const P = WebGL2RenderingContext.prototype, give = P.shaderSource;
+  P.shaderSource = function (s, t) {
+    if (/^#version 300 es\s+#define DISABLE_REFLECTION_PROBE\s+#define USE_RADIANCE_MAP\s+#define BASE_PASS\s+#define APPLY_TONEMAPPING\s/.test(t)) {
+      t = '#version 300 es\n' + (this.getShaderParameter(s, this.SHADER_TYPE) === this.VERTEX_SHADER ? 'void main(){gl_Position=vec4(0.);}' : 'precision lowp float;out vec4 c;void main(){c=vec4(0.);}');
+    }
+    give.call(this, s, t);
+  };
+}
 // The engine also asks for https. Only one sound feature needs it, and tools/build.mjs teaches the engine to do without, so a phone on the same Wi-Fi can play over plain http.
 const lost = Engine.getMissingFeatures({ threads: THREADS }).filter((t) => !t.startsWith('Secure Context'));
 if (lost.length) {

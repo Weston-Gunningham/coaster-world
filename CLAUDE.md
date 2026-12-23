@@ -24,7 +24,7 @@
 | Saving | `save.gd` | Parks on this device and settings |
 | Shaders | `project/shaders/` | One paint for everything solid, people on the graphics chip, outlines, the 164-colour palette |
 | Pictures, letters, sound | `../tools/*.mjs` | Draw and write `project/art` and `project/audio`. No packages needed |
-| Page around the game | `project/shell.html`, `../web/` | Loading bar, icons, share picture, licences |
+| Page around the game | `project/shell.html`, `../web/` | Loading bar, icons, share picture, licences. What the page says when the game stops. A faster first start: paint for lamps, which the game does not have, is left out |
 
 ## Rules
 
@@ -39,12 +39,13 @@
 - Physics steps and shapes are precomputed. Keep per-frame work out of `crowd.gd` and `world_view.gd`. A long search runs in slices, like `Planner.WayHome` and its last touches, `Planner.Comfort`.
 - All art, names and music are our own. Nothing is copied from another game.
 - GDScript traps: code after `;` belongs to a one-line `if` or `for`, and `for a: for b:` on one line takes no block underneath. `node tools/lint.mjs` finds both.
+- A finished build stops dead on `% 0` and `/ 0` with whole numbers, and may do so when something already freed is called. A test copy only prints an error and goes on. So never pick from a list that may be empty, and run `node tools/taps.mjs` after a change to menus, tools, sound or sharing.
 
 ## Tools
 
 | Command | What it does |
 |---|---|
-| `./chk.sh` | Compiles every script and shader. Good is `loaded 63` |
+| `./chk.sh` | Compiles every script and shader. Good is `loaded 64` |
 | `./chk.sh import` | The same after new art. Do this after every bake |
 | `./t.sh <test> [seconds] [-- options]` | Runs one test from `project/tests` |
 | `./see.sh name "demo+page:rides"` | Pictures of menus and tools in `shots/`. Steps are listed in `project/src/dev_see.gd` |
@@ -52,6 +53,7 @@
 | `./shot.sh bake "bake=1"` | Photographs every ride and stall for the menus. Use `RES=1100x620` |
 | `node tools/peek.mjs`, `node tools/hear.mjs` | A closer look at a picture, or at a sound |
 | `node tools/slim.mjs web/share.png` | Makes a picture with few colours smaller, every pixel the same. For the picture in link previews |
+| `node tools/taps.mjs [seconds] [testers] [first seed] [together]` | Testers that tap everything at random. Every mistake is listed once with the way to it. The same seed gives nearly the same taps |
 | `npm test` | The server and real copies of the game, about 45 seconds. `tests/copies.mjs` starts and steers the copies |
 
 For a phone picture put `RES=270x585` in front and `phone=1 x2=1` behind (sideways `RES=585x270`).
@@ -59,6 +61,8 @@ For a phone picture put `RES=270x585` in front and `phone=1 x2=1` behind (sidewa
 ## When something looks wrong
 
 - Menu pictures scrambled: run `./chk.sh import`.
+- The game stops in the browser: read [When a game stops](ONLINE.md#when-a-game-stops).
+- A new lamp or spotlight is missing in the browser only: `shell.html` leaves out the paint that knows every kind of light. Take that part out.
 - Slow: start with `prof=1` (in a browser on this computer `/?opt=prof=1`) and read the log. It says where each frame goes.
 - A menu picture is missing or old after a new ride: bake, then `./chk.sh import`.
 - Two players see different things: `Park.mark()` differs. Look for something in `act()` or in the keeper's beat that depends on the device.

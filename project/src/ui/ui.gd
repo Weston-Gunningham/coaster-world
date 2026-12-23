@@ -131,7 +131,7 @@ static func button(t: String, col := "paper", cb := Callable(), pic_name := "", 
 	return b
 static func press(b: BaseButton, cb: Callable) -> void:
 	b.pressed.connect(func() -> void:
-		if Scroller.slid: return
+		if Scroller.slid or not b.is_visible_in_tree(): return # a button that is put away lets go, and that is no press
 		if on_click.is_valid(): on_click.call()
 		cb.call())
 static func wide(c: Control) -> Control:

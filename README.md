@@ -70,6 +70,7 @@ npm run build:windows
 |---|---|---|
 | `npm test` | The server, then real copies of the game that build one park together, and one that waits for a server to wake up | 1 minute |
 | `./chk.sh` | Compiles every script and shader | 10 seconds |
+| `node tools/taps.mjs 60 3` | Three testers tap everything at random, park after park, and list every mistake the game reports. With `together` behind it they play in one shared park | 80 seconds |
 | `./t.sh park` | Builds a park from nothing: paths, rides, crews, guests, breakdowns, saving | 20 seconds |
 | `./t.sh track` | Every piece of track joins smoothly, trains behave | 20 seconds |
 | `./t.sh designs 110` | Runs and rates every ready-made track, and writes them for the game. A track with a warning counts as bad | 1 minute |

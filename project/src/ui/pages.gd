@@ -258,6 +258,7 @@ class RideInfo extends Page:
 		UI.put(b, [UI.button("", "paper", func() -> void: g.hud.type_in("New name", r.title, func(t: String) -> void:
 			g.act({ a = "name", id = r.id, n = t })
 			title = r.title
+			if not is_inside_tree(): rebuild()
 			g.hud.retitle()), "i_pen"), UI.button("", "paper", func() -> void: g.go_to(r.middle()), "i_eye")])
 		if r.sort != "shop": b.add_child(UI.button("Ride it", "blue", func() -> void: g.ride_along(g.world.rides.get(r.id)), "t_seat", "text"))
 		v.add_child(b)

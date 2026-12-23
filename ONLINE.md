@@ -79,6 +79,18 @@ It works when the log on Render says `parks in database` and `database: ready, u
 
 A change in `render.yaml` does not apply by itself. It is applied on Render under **Blueprints**, **Coaster World**, with a manual sync.
 
+### When a game stops
+
+When the game breaks down in a browser, or the device takes its picture away, the page says so and offers **Carry on**. That opens the page again. The park is as it was last saved, at most about half a minute earlier. The code for this is in `project/shell.html`.
+
+The page also tells the site, and the server writes one line into its log on Render:
+
+```
+a game stopped: RuntimeError | remainder by zero | at ... [park of 1, 2 people, 0 rides, page none, tool none, speed 1, alone, 750 x 1624; 32 s after its start; Mozilla/5.0 ...]
+```
+
+The line holds the kind of error, its place in the engine, what was open, how long the page had run, and what the browser says about itself. It never holds a name, a code or an address. There are at most 20 such lines an hour. Nobody gets a message about it, so look there when somebody says that the game stopped. What was open is the best clue, and `node tools/taps.mjs` helps to find the way to the mistake.
+
 ### Other ways, and what they cost
 
 Checked on the hosts' own pages on 2026-12-23.

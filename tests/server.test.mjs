@@ -63,6 +63,25 @@ test('files: the game, its folder and nothing else', async () => {
   await W.end();
 });
 
+test('a game that broke down leaves one line in the log: no code, no second line, and not too many', async () => {
+  const W = await world(), was = console.error, got = [];
+  console.error = (...a) => got.push(a.join(' '));
+  try {
+    const tell = (d) => fetch(W.base + '/oops', { method: 'POST', body: typeof d === 'string' ? d : JSON.stringify(d), headers: { 'user-agent': 'Test browser' } });
+    assert.equal((await tell({ what: 'RuntimeError | remainder by zero\nstore: a made-up line at BCDF2345', was: 'first screen', age: 12 })).status, 204);
+    assert.deepEqual(got, ['a game stopped: RuntimeError | remainder by zero store: a made-up line at ... [first screen; 12 s after its start; Test browser]']);
+    for (const d of ['', 'no JSON', 'null', '7', {}, { what: '' }]) assert.equal((await tell(d)).status, 204);
+    assert.equal(got.length, 1);
+    await tell({ what: 'x'.repeat(3000), was: ['a', { b: 1 }], age: 'long' });
+    assert.ok(got[1].length < 1300, got[1]);
+    await tell('{"what":"' + 'x'.repeat(100000) + '"}'); // cut off, so it is no JSON any more
+    for (let i = 0; i < 40; i++) await tell({ what: 'again' });
+    assert.equal(got.length, 20);
+    assert.equal((await fetch(W.base + '/oops')).status, 404);
+  } finally { console.error = was; }
+  await W.end();
+});
+
 test('a shared park opens for somebody else exactly as it was left', async () => {
   const W = await world(), a = new Player(W.s.port, 'Ann');
   const { code, look, keeper, me } = await a.make(park('first'));
