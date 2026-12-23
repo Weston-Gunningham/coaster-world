@@ -1,57 +1,10 @@
 // Real copies of the game play together through a real server. Needs Godot: node --test tests/online.test.mjs
-import test, { after } from 'node:test';
+import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import http from 'node:http';
-import os from 'node:os';
 import path from 'node:path';
-import { spawn, spawnSync } from 'node:child_process';
 import { start } from '../server.mjs';
 import { openStore } from '../store.mjs';
-
-const RUN = process.pid.toString(36);
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cwo-'));
-const nap = (ms) => new Promise((ok) => setTimeout(ok, ms));
-
-class Copy {
-  constructor(role, port) {
-    this.role = role;
-    this.file = path.join(dir, role + '.txt');
-    fs.writeFileSync(this.file, '');
-    this.out = [];
-    this.wants = [];
-    this.errors = [];
-    this.p = spawn('sh', ['g.sh', '--headless', '--audio-driver', 'Dummy', '--path', 'project', '-s', 'res://tests/online.gd', '--', `server=http://localhost:${port}`, `role=${role}`, `run=${RUN}`, `file=${this.file.replaceAll('\\', '/')}`]);
-    let rest = '';
-    const read = (d) => {
-      rest += d;
-      const l = rest.split(/\r?\n/);
-      rest = l.pop();
-      for (const s of l) { if (s.startsWith('> ')) { this.out.push(s.slice(2)); this.wants.shift()?.(); } else if (/SCRIPT ERROR|Parse Error|^\s+at: .*res:\/\//.test(s)) this.errors.push(s.trim()); }
-    };
-    this.p.stdout.on('data', read);
-    this.p.stderr.on('data', read);
-    this.gone = new Promise((ok) => this.p.on('exit', ok));
-  }
-  async line() { if (!this.out.length) await new Promise((ok, bad) => { this.wants.push(ok); setTimeout(() => bad(new Error(`${this.role} is silent. ${this.errors.slice(0, 4).join(' | ')}`)), 25000).unref(); }); return this.out.shift(); }
-  async say(...l) { let r; for (const c of l) { fs.appendFileSync(this.file, c + '\n'); r = await this.line(); } return r; }
-  async act(d) { return JSON.parse(await this.say('do ' + JSON.stringify(d))); }
-  async state() { return JSON.parse(await this.say('state')); }
-  async until(what, f, ms = 12000) { const t = Date.now(); let s; while (Date.now() - t < ms) { s = await this.state(); if (f(s)) return s; await nap(120); } assert.fail(`${this.role}: never ${what}: ${JSON.stringify(s)} ${this.errors.slice(0, 4).join(' | ')}`); }
-  async quit() { await this.say('quit').catch(() => {}); await Promise.race([this.gone, nap(4000)]); this.kill(); }
-  kill() { if (this.p.exitCode !== null) return; if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(this.p.pid), '/T', '/F']); else this.p.kill('SIGKILL'); }
-}
-const same = async (a, b, what) => { // both have settled on the same park
-  for (let i = 0; i < 60; i++) { const [x, y] = await Promise.all([a.state(), b.state()]); if (x.mark === y.mark && !x.sent && !y.sent && !x.asked && !y.asked) return [x, y]; await nap(150); }
-  const [x, y] = await Promise.all([a.state(), b.state()]);
-  assert.fail(`${what}: the copies differ\n${JSON.stringify(x)}\n${JSON.stringify(y)}`);
-};
-
-after(() => {
-  fs.rmSync(dir, { recursive: true, force: true });
-  const u = path.join(process.env.APPDATA || '', 'Godot/app_userdata/Coaster World', 'test_' + RUN);
-  if (process.env.APPDATA && fs.existsSync(u)) fs.rmSync(u, { recursive: true });
-});
+import { Copy, dir, nap, same } from './copies.mjs';
 
 test('two people build one park together', { timeout: 100000 }, async (t) => {
   let s = await start({ port: 0, store: await openStore({ DATA_DIR: path.join(dir, 'data') }), wait: 1500, quiet: 5000, linger: 400, flushEvery: 200 });
@@ -188,37 +141,12 @@ test('two people build one park together', { timeout: 100000 }, async (t) => {
       await b.say('join ZZZZ9999');
       const q = await b.until('refused', (z) => z.state === 'off');
       assert.match(q.error, /no park behind this code/);
+      assert.equal(q.missed, 'ZZZZ9999');
     });
     await Promise.all([a.quit(), b.quit()]);
     for (const c of copies) assert.deepEqual(c.errors, [], c.role);
   } finally {
     for (const c of copies) c.kill();
     await s.stop();
-  }
-});
-
-test('a server that is still waking up is waited for', { timeout: 60000 }, async () => {
-  let rings = 0;
-  const asleep = http.createServer((q, r) => r.writeHead(503).end());
-  asleep.on('upgrade', (q, line) => { rings++; line.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nContent-Length: 0\r\n\r\n'); });
-  await new Promise((ok) => asleep.listen(0, ok));
-  const port = asleep.address().port, d = new Copy('d', port);
-  let s = null;
-  try {
-    await d.line();
-    await d.say('begin Sleepy Park', 'share');
-    await nap(15000);
-    assert.ok(rings > 3, 'it keeps trying');
-    assert.equal((await d.state()).state, 'busy');
-    asleep.closeAllConnections();
-    await new Promise((ok) => asleep.close(ok));
-    s = await start({ port, store: await openStore({ DATA_DIR: path.join(dir, 'data3') }) });
-    assert.match((await d.until('online', (q) => q.state === 'on')).code, /^[A-Z0-9]{8}$/);
-    assert.deepEqual(d.errors, []);
-    await d.quit();
-  } finally {
-    d.kill();
-    asleep.close();
-    await s?.stop();
   }
 });

@@ -51,6 +51,8 @@
 | `./shot.sh name run=130 zoom=3` | A picture of the sample park |
 | `./shot.sh bake "bake=1"` | Photographs every ride and stall for the menus. Use `RES=1100x620` |
 | `node tools/peek.mjs`, `node tools/hear.mjs` | A closer look at a picture, or at a sound |
+| `node tools/slim.mjs web/share.png` | Makes a picture with few colours smaller, every pixel the same. For the picture in link previews |
+| `npm test` | The server and real copies of the game, about 45 seconds. `tests/copies.mjs` starts and steers the copies |
 
 For a phone picture put `RES=270x585` in front and `phone=1 x2=1` behind (sideways `RES=585x270`).
 

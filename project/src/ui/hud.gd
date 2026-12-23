@@ -382,6 +382,7 @@ func frame(dt: float) -> void:
 	if low.visible and low.get_combined_minimum_size().y != _low.y: _place() # words that wrap find their height one frame late
 	if _t < 0.2: return
 	_t = 0.0
+	if g.park == null: return # on the way to a shared park there is nothing to count yet
 	for f in _live: f.call()
 	if page: page.tick()
 	_goals()

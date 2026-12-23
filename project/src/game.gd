@@ -192,6 +192,8 @@ func _go() -> void:
 	if title_:
 		title_.shut()
 		title_ = null
+	net.error = "" # what went wrong on the way to another park is over
+	net.missed = ""
 	playing = true
 	speed = 1
 	_dirty = false

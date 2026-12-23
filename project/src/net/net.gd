@@ -14,6 +14,7 @@ var state := "off"                # off, busy (on the way in), on, lost (trying 
 var code := ""
 var look := ""
 var error := ""
+var missed := ""                  # the code of a park that would not open, for another try
 var people: Array = []            # [{ id, name, me, keeper, look }]
 var opening := false              # a link in the address is being opened
 var seeing := false               # only looking round
@@ -71,13 +72,16 @@ func name_() -> String:
 	return str(g.set_.name)
 
 # ================================================================ getting in
-## A code in the address of the page.
+## A code in the address of the page. A link that was cut short on its way here is told apart from none at all.
 func boot() -> void:
 	var c := ""
 	if OS.has_feature("web"): c = str(JavaScriptBridge.eval("location.pathname.slice(1)||new URLSearchParams(location.search).get('w')||''", true))
 	elif g.opts.has("join"): c = str(g.opts.join)
+	if c == "" or c == "index.html": return
 	c = clean(c)
-	if c.length() != 8: return
+	if c.length() != 8:
+		error = "This link is not complete. A link to a park ends in eight letters and numbers."
+		return
 	opening = true
 	g.to_title()
 	join(c)
@@ -151,6 +155,7 @@ func _fail(t: String) -> void:
 	_hang_up()
 	_reset()
 	error = t
+	missed = was_code
 	opening = false
 	if g.playing:
 		g.no(t)
@@ -248,6 +253,7 @@ func _reset() -> void:
 	_go("off")
 	code = ""
 	look = ""
+	missed = ""
 	people = []
 	seeing = false
 	_sent = []

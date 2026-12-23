@@ -89,18 +89,21 @@ func _go(what: String) -> void:
 
 func _home(v: VBoxContainer) -> void:
 	var l := Save.list()
+	var again: String = g.net.missed # somebody came for this park: that goes before everything else
+	if g.net.error != "": v.add_child(UI.mid(UI.text(g.net.error, "text", UI.RED, true)))
+	if again != "": v.add_child(UI.button("Try again", "green", g.net.join.bind(again), "", "big"))
 	if not l.is_empty():
 		var q: Dictionary = l[0]
-		var b := UI.button("Continue", "green", _load.bind(q.id), "", "big")
+		var b := UI.button("Continue", "green" if again == "" else "paper", _load.bind(q.id), "", "big" if again == "" else "bold")
 		v.add_child(b)
 		v.add_child(UI.mid(UI.text("%s, %s" % [q.title, UiText.money(q.get("cash", 0))], "text", UI.SOFT)))
-	v.add_child(UI.button("New park", "green" if l.is_empty() else "gold", _go.bind("new"), "", "big" if l.is_empty() else "bold"))
+	var first := l.is_empty() and again == ""
+	v.add_child(UI.button("New park", "green" if first else "gold", _go.bind("new"), "", "big" if first else "bold"))
 	if l.size() > 1: v.add_child(UI.button("Your parks", "paper", _go.bind("parks")))
 	v.add_child(UI.button("Join with a code", "paper", func() -> void: g.hud.type_in("Type the park code", "", g.net.join, 12), "i_link"))
 	var h := UI.row(4)
 	UI.put(h, [UI.wide(UI.button("Open a file", "paper", g.import_file, "", "text")), UI.wide(UI.button("Settings", "paper", func() -> void: g.hud.open(func() -> Page: return Office.Menu.new()), "", "text"))])
 	v.add_child(h)
-	if g.net.error != "": v.add_child(UI.mid(UI.text(g.net.error, "text", UI.RED, true)))
 func _new(v: VBoxContainer) -> void:
 	v.add_child(UI.mid(UI.text("Start a new park", "bold", UI.GOLD)))
 	var b := UI.button("Park owner", "green", _begin.bind(false), "", "bold")

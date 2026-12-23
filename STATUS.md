@@ -10,11 +10,13 @@ Everything here was run on the code and the builds of this day, unless a row say
 
 | What | Result |
 |---|---|
-| Server, and real copies of the game building one park together (`npm test`) | 31 of 31 |
-| Server with a real Postgres database | 16 of 16 |
+| Server, and real copies of the game building one park together (`npm test`) | 33 of 33, in under a minute |
+| Server with a real Postgres database | 17 of 17 |
 | Live site, three real copies of the game | One shares a park, one joins, both build at the same moment, both leave, and a third finds everything as it was left. What one builds the other sees after about a quarter of a second |
 | Live site, a browser and the Windows version | A park shared in the browser opens in the Windows version |
 | Live site asleep, after 17 quiet minutes | The game waited, and had its link after 13 seconds. The park shared before was forgotten, as expected without the database |
+| Live site, a park the server had forgotten | Back under the same link as soon as a browser that had played it opened it |
+| Damaged links: cut short, or with a full stop behind | The game opens and says what is wrong, or opens the park |
 | Live site, downloads and link previews | About 11 MB the first time, nothing twice for a file that is still the same. The preview has its picture |
 | Rules of a park: paths, rides, crews, guests, breakdowns, saving | All good |
 | Every piece of track joins smoothly, trains behave | No failures |

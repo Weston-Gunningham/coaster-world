@@ -32,8 +32,10 @@ export async function start({ port = Number(process.env.PORT) || 8792, root = pa
     if (q.method !== 'GET' && q.method !== 'HEAD') { r.writeHead(405).end(); return; }
     if (p === '/health') { r.writeHead(200, { 'content-type': 'text/plain' }).end('ok'); return; }
     if (p === '/' || p === '/index.html') { page(q, r, ''); return; }
-    const code = tidy(p.slice(1));
-    if (code.length === 8 && !p.includes('.')) { page(q, r, code); return; }
+    // A messenger may keep the full stop behind a link, or cut the link short. The game opens all the same and says what is wrong.
+    const word = p.slice(1).replace(/[^\p{L}\p{N}]+$/u, ''), code = tidy(word);
+    if (code.length === 8 && !/[./]/.test(word)) { page(q, r, code); return; }
+    if (/^[\w-]{1,40}$/.test(word)) { page(q, r, '', 404); return; }
     if (p.endsWith('/')) p += 'index.html';
     const f = path.normalize(path.join(root, p));
     if (!f.startsWith(root + path.sep)) { r.writeHead(403).end(); return; }
@@ -75,7 +77,7 @@ export async function start({ port = Number(process.env.PORT) || 8792, root = pa
   }
 
   /** The page, plain or behind a shared link. Then its preview names the park, so a message with the link says what it is. A slow store does not hold it up. */
-  async function page(q, r, code) {
+  async function page(q, r, code, status = 200) {
     let html;
     try { html = await fs.promises.readFile(path.join(root, 'index.html'), 'utf8'); } catch { r.writeHead(404).end('Not found'); return; }
     const host = `${String(q.headers['x-forwarded-proto'] || 'http').split(',')[0].trim()}://${q.headers.host}`;
@@ -87,7 +89,7 @@ export async function start({ port = Number(process.env.PORT) || 8792, root = pa
       const tags = `<meta property="og:title" content="${esc(info.title)} in Coaster World"><meta property="og:description" content="${esc(say)}"><meta property="og:image" content="${esc(host)}/share.png"><meta name="twitter:card" content="summary_large_image">`;
       html = html.replace(/<meta (property="og:|name="twitter:)[^>]*>\s*/g, '').replace(/<title>[^<]*<\/title>/, () => `<title>${esc(info.title)} - Coaster World</title>${tags}`);
     }
-    r.writeHead(200, { 'content-type': TYPES['.html'], 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', 'referrer-policy': 'same-origin', ...(code ? { 'x-robots-tag': 'noindex' } : {}) }).end(q.method === 'HEAD' ? undefined : html);
+    r.writeHead(status, { 'content-type': TYPES['.html'], 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', 'referrer-policy': 'same-origin', ...(code ? { 'x-robots-tag': 'noindex' } : {}) }).end(q.method === 'HEAD' ? undefined : html);
   }
 
   // ---------------------------------------------------------------- rooms

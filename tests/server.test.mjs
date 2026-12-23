@@ -93,6 +93,17 @@ test('a link names the park in its preview, safely', async () => {
   await W.end();
 });
 
+test('a damaged link still opens the game', async () => {
+  const W = await world(), a = new Player(W.s.port, 'Ann');
+  const { code } = await a.make(park('x'), 'Fun Land');
+  const see = async (p) => { const r = await fetch(W.base + p); return [r.status, (await r.text()).match(/<title>([^<]*)/)?.[1]]; };
+  for (const p of ['.', ').', '/', '%20', '!', '%E2%80%A6']) assert.deepEqual(await see('/' + code + p), [200, 'Fun Land - Coaster World'], 'behind the code: ' + p);
+  for (const p of [code.slice(0, 5), code + '23', 'park']) assert.deepEqual(await see('/' + p), [404, 'Coaster World'], p);
+  for (const p of ['/server.mjs', '/nothing.js', '/a/b', '/index.pck', '/.env']) assert.deepEqual(await see(p), [404, undefined], p);
+  a.end();
+  await W.end();
+});
+
 test('the picture of a preview has a whole address, also behind a host with https', async () => {
   const W = await world(), a = new Player(W.s.port, 'Ann');
   const { code } = await a.make(park('x'));

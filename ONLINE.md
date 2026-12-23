@@ -6,6 +6,8 @@ A shared park is a room on the server. Whoever has the link builds in it. The ne
 
 - **Make a link** (the chain button) puts the park online and gives a code of 8 letters and figures. The link is the site address with the code behind it.
 - Anyone with that link can play **and change** the park. A second link only lets people look round.
+- A link with a full stop or a bracket behind it still works. A link that was cut short opens the game, which says that it is not complete.
+- When there is no park behind a link, the first screen says so and offers **Try again**. A park that the server has forgotten is back as soon as somebody who has played it opens it.
 - Open it at the same time and you build together, live, from one purse. Up to 8 people.
 - Everybody's device keeps its own copy as well. If the server ever loses a park, the first player who still has it brings it back under the same code.
 - **Save to a file** and **Open a file** work without any server.
