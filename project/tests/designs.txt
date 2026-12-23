@@ -1,0 +1,20 @@
+junior | Ladybug Loop | stn*3 u01+ u11+*4 u10+ l2 d01 d11*2 d10 u01 u11 u10 l1 d01 d11 d10 l1
+junior | Garden Crawler | stn*4 u01+ u11+*6 u10+ l2 d01 d11*3 d10 l2 u01 u11*2 u10 st d01 d11*2 d10 r1 r1 u01 u10 d01 d10 l2
+timber | Old Howler | stn*4 st u01+ u12+ u22+*3 u21+ u10+ st l2~ l2~ d01 d12 d22*2 d21 d11 d10 u01 u11*2 u10 d01 d11*2 d10 u01 u11*2 u10 l3~ d01 d11 d10 u01 u11 u10 d01 d11*2 d10 l2~
+timber | Moonrunner | stn*5 st*2 u01+ u12+ u22+*4 u21+ u10+ l3~ l3~ st d01 d12 d22*3 d21 d11 d10 u01 u11*4 u10 d01 d11*4 d10 u01 u11*3 u10 st l3~ l3~ d01 d11*3 d10 u01 u11 u10 d01 d11 d10
+mine | Lost Lantern | stn*4 st l2 u01+ u12+ u22+*2 u21+ u10+ r2~ st d01 d11*3 d10 r1~ st r1~ u01 u11 u10 l2~ d01 d11*2 d10 l2~ u01 u11 u10 d01 d11*2 d10
+mine | Dead Mule Gulch | stn*4 st*2 u01+ u12+ u22+*3 u21+ u10+ l1~ l1~ d01 d12 d22 d21 d11 d10 u01 u11*2 u10 r1~ r1~ d01 d11*2 d10 l1~ st r1~ u01 u11 u10 d01 d11*2 d10 l2~
+mouse | Cheese Chase | stn*3 u01+ u12+ u22+*2 u21+ u10+ l1 st*2 l1 r1 st r1 l1 st l1 d01 d11 d10 r1 r1 st d01 d11 d10 st l1 l1 d01 d11 d10 r1 st r1
+looper | Loop Hound One | stn*4 u01+ u12+ u22+*3 u21+ u10+ st r2~ r2~ d01 d12 d22*2 d21 d10 st lpl st r3~ r3~ zgr st ckr st brl brk l2~
+looper | Double Knot | stn*4 st u01+ u12+ u22+*4 u21+ u10+ l2~ l2~ d01 d12 d22*3 d21 d11 d10 st lpl lpl st u01 u11*3 u10 l3~ l3~ d01 d11*2 d10 st ckr ckr st brk l2~
+hanger | Bat's Breakfast | stn*4 st u01+ u12+ u22+*4 u21+ u10+ st r2~ r2~ d01 d12 d22*2 d21 d11 d10 st lpl st r3~ r3~ zgr st brl st brk
+comet | First Light | stn*4 bst*5 u03 u33*3 u32 u21 u10 d01 d12 d23 d33*3 d30 brk l3~ l3~ u01 u11*2 u10 d01 d11 d10 zgl st brk*2 l3~
+comet | Night Mail | stn*4 bst*5 u03 u33*2 u32 u21 u10 d01 d12 d23 d33*2 d30 brk r3~ r3~ st zgr u01 u11 u10 d01 d11 d10 brl st brk
+flume | Beaver Run | stn*3 l2 u01+ u12+ u22+ u21+ u10+ l1 st r1 r1 st l1 st fall l1 st l1 d01 d12 d22 d21 d10 st st churn l1
+flume | Sawmill Drop | stn*4 u01+ u12+ u22+*3 u21+ u10+ l2 st churn r1 l1 d01 d11*2 d10 l2 fall st r1 l1 st d01 d12 d22*2 d21 d10 st*3 l2
+tubes | Lazy Ribbon | stn*3 st u01+ u12+ u22+*2 u21+ u10+ st r1 st*2 rd1 st*2 l1 st r1 st d01 d10
+tubes | Corkscrew Creek | stn*3 u01+ u12+ u22+*3 u21+ u10+ st l1 ld1 ld1 ld1 st r1 st d01 d10 st l1 r1 d01 d10
+rapids | Muddy Boots | stn*3 u01+ u11+*5 u10+ l2 churn st fall r2 churn churn l3 churn d01 d11 d10 churn l2 st churn r2 l2 churn
+plunge | The Big Wet One | stn*3 st u01+ u12+ u22+*4 u21+ u10+ l2 st*2 l2 st d01 d12 d22*3 d21 d11 d10 st*4
+rail | Round the Rosebushes | stn*5 st*3 l3 st*4 l3 st*5 l3 st r2 l2 st*2 l3
+karts | Hairpin Hill | stn*3 st*3 l1 st*2 r1 u01 u10 r1 st l1 st*2 l1 st*2 d01 d10 l1 st r1 st l1 st

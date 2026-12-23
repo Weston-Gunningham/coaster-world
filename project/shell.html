@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<base href="/">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#232144">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Coaster World">
+<meta name="description" content="Buy land, design your own coasters and water rides, open more parks, and share them with a link.">
+<title>$GODOT_PROJECT_NAME</title>
+<meta property="og:title" content="Coaster World">
+<meta property="og:description" content="Buy land, design your own coasters and water rides, open more parks, and share them with a link.">
+<meta property="og:image" content="/share.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="manifest" href="app.webmanifest">
+<link rel="apple-touch-icon" href="icon-512.png">
+<style>
+html,body{margin:0;height:100%;background:#232144;overflow:hidden;overscroll-behavior:none;touch-action:none;position:fixed;inset:0;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+canvas{display:block;outline:none;image-rendering:pixelated;touch-action:none}
+#load{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;background:#232144;color:#fff6e2;font:700 16px/1.5 ui-monospace,Menlo,Consolas,monospace;text-align:center;padding:24px;box-sizing:border-box}
+#load img{width:192px;height:192px;max-height:40vh;object-fit:contain;image-rendering:pixelated;border:4px solid #fff6e2}
+#bar{width:208px;height:14px;border:4px solid #fff6e2;padding:4px;box-sizing:content-box}
+#bar i{display:block;height:100%;width:0;background:repeating-linear-gradient(90deg,#d8443f 0 12px,#232144 12px 16px)}
+#edge{position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#msg{max-width:34ch;min-height:3em}
+</style>
+$GODOT_HEAD_INCLUDE
+</head>
+<body>
+<canvas id="canvas" tabindex="0">Coaster World, a theme park game.</canvas>
+<div id="edge"></div>
+<div id="load"><img src="index.icon.png" alt=""><div id="bar"><i></i></div><div id="msg" role="status">Laying the track...</div></div>
+<script src="$GODOT_URL"></script>
+<script>
+const CONF = $GODOT_CONFIG, THREADS = $GODOT_THREADS_ENABLED;
+const el = (i) => document.getElementById(i), bar = document.querySelector('#bar i'), say = (t) => { const m = el('msg'); if (m) m.textContent = t; };
+addEventListener('contextmenu', (e) => e.preventDefault());
+for (const n of ['touchmove', 'gesturestart']) document.addEventListener(n, (e) => e.preventDefault(), { passive: false });
+
+// How far the notch and the home bar reach in: left, top, right, bottom, in pixels of the canvas.
+window.cwSafe = () => { const c = getComputedStyle(el('edge')), d = devicePixelRatio || 1; return ['Left', 'Top', 'Right', 'Bottom'].map((k) => (parseFloat(c['padding' + k]) || 0) * d).join(','); };
+// Copies some words. Pages without https have no clipboard, so there the old way is tried, and at last the words are shown.
+window.cwCopy = (t) => {
+	const old = () => {
+		const a = document.createElement('textarea'), was = document.activeElement;
+		a.value = t; a.style.cssText = 'position:fixed;top:0;left:0;opacity:0'; document.body.append(a); a.select();
+		let ok = false; try { ok = document.execCommand('copy'); } catch {}
+		a.remove(); was?.focus();
+		if (!ok) prompt('Copy this link:', t);
+		return ok;
+	};
+	if (!navigator.clipboard?.writeText) return old();
+	navigator.clipboard.writeText(t).catch(old);
+	return true;
+};
+// Sends a link with the phone's own share sheet.
+window.cwShare = (text, url) => { navigator.share({ title: 'Coaster World', text, url }).catch(() => {}); };
+// Fills a phone's whole screen on the first tap, where the browser allows it.
+const full = () => !!(document.fullscreenElement || document.webkitFullscreenElement) || matchMedia('(display-mode:fullscreen),(display-mode:standalone)').matches || navigator.standalone === true;
+if (matchMedia('(pointer:coarse)').matches) addEventListener('touchend', () => {
+  const r = document.documentElement;
+  if (full() || !(document.fullscreenEnabled || document.webkitFullscreenEnabled)) return;
+  try { const p = (r.requestFullscreen || r.webkitRequestFullscreen).call(r, { navigationUI: 'hide' }); if (p && p.catch) p.catch(() => {}); } catch {}
+}, { once: true });
+
+// On this computer only: ?opt=prof=1 hands options to the game, see main.gd.
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { const o = new URLSearchParams(location.search).get('opt'); if (o) CONF.args = [...(CONF.args || []), '--', ...o.split(' ')]; }
+// The engine also asks for https. Only one sound feature needs it, and tools/build.mjs teaches the engine to do without, so a phone on the same Wi-Fi can play over plain http.
+const lost = Engine.getMissingFeatures({ threads: THREADS }).filter((t) => !t.startsWith('Secure Context'));
+if (lost.length) {
+  bar.parentNode.hidden = true;
+  say('This browser is missing something the game needs: ' + lost.join(', ') + '. Try an up-to-date Chrome, Edge, Firefox or Safari.');
+} else new Engine(CONF).startGame({
+  onProgress(a, b) {
+    bar.style.width = (b > 0 ? Math.min(100, a / b * 100) : Math.min(90, a / 3e5)) + '%';
+    if (b > 0 && a >= b) say('Opening the gates...');
+  },
+}).then(() => { el('load').remove(); el('canvas').focus(); }, (e) => {
+  bar.parentNode.hidden = true;
+  say('The game could not start. Reload the page to try again.');
+  console.error(e);
+});
+</script>
+</body>
+</html>

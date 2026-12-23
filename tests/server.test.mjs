@@ -1,0 +1,315 @@
+// What the server promises, checked with pretend players: node --test tests/
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import WebSocket from 'ws';
+import { start } from '../server.mjs';
+import { openStore, address } from '../store.mjs';
+
+const park = (word) => Buffer.concat([Buffer.from('CWLD\x01'), Buffer.from(word.padEnd(40, '.'))]);
+const word = (b) => b.toString('latin1', 5).replace(/\.+$/, '');
+
+async function world(more = {}) {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'cw-')), root = path.join(dir, 'web');
+  await fs.mkdir(root);
+  await fs.writeFile(path.join(root, 'index.html'), '<html><head><title>Coaster World</title><meta property="og:title" content="x"><meta property="og:image" content="/share.png"></head></html>');
+  await fs.writeFile(path.join(root, 'index.js'), 'let a = 1;');
+  await fs.writeFile(path.join(dir, 'secret.txt'), 'no');
+  const open = async () => start({ port: 0, root, store: await openStore(process.env.TEST_DATABASE_URL ? { DATABASE_URL: process.env.TEST_DATABASE_URL } : { DATA_DIR: path.join(dir, 'data') }), wait: 300, quiet: 500, linger: 200, flushEvery: 50, ...more });
+  const s = await open();
+  return { dir, s, open, base: `http://localhost:${s.port}`, async end(q = s) { await q.stop(); await fs.rm(dir, { recursive: true, force: true }); } };
+}
+class Player {
+  constructor(port, name) {
+    this.name = name;
+    this.got = [];
+    this.wants = [];
+    this.w = new WebSocket(`ws://localhost:${port}/ws`);
+    this.w.on('message', (d, bin) => { this.got.push(bin ? { t: 'blob', d } : JSON.parse(d)); this.look(); });
+    this.w.on('close', () => { this.got.push({ t: 'closed' }); this.look(); });
+    this.up = new Promise((ok) => this.w.once('open', ok));
+  }
+  look() { for (const q of [...this.wants]) { const i = this.got.findIndex((m) => q.t.includes(m.t)); if (i >= 0) { this.wants.splice(this.wants.indexOf(q), 1); q.ok(this.got.splice(i, 1)[0]); } } }
+  next(...t) { return new Promise((ok, bad) => { const q = { t, ok }; this.wants.push(q); this.look(); setTimeout(() => { if (this.wants.includes(q)) { this.wants.splice(this.wants.indexOf(q), 1); bad(new Error(`${this.name} never got ${t}`)); } }, 2500).unref(); }); }
+  say(o) { this.w.send(JSON.stringify(o)); }
+  blob(b) { this.w.send(b); }
+  async make(b, title = 'Willow Bay') { await this.up; this.say({ t: 'make', name: this.name, info: { title, guests: 12, rank: 1, parks: 1 } }); this.blob(b); this.in = await this.next('in'); return this.in; }
+  async join(code, more = {}) { await this.up; this.say({ t: 'join', code, name: this.name, ...more }); this.in = await this.next('in', 'no', 'yours'); if (this.in.blob) this.park = word((await this.next('blob')).d); return this.in; }
+  /** Answers one request for a fresh state. */
+  async hand(b, n = 0) { await this.next('snap?'); this.snap(b, n); }
+  snap(b, n = 0) { this.say({ t: 'snap', n, info: { title: 'Willow Bay', guests: 20 } }); this.blob(b); }
+  end() { this.w.close(); }
+}
+const nap = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
+test('files: the game, its folder and nothing else', async () => {
+  const W = await world();
+  assert.equal(await (await fetch(W.base + '/health')).text(), 'ok');
+  assert.match(await (await fetch(W.base + '/')).text(), /Coaster World/);
+  const r = await fetch(W.base + '/index.js');
+  assert.equal(r.headers.get('content-type'), 'text/javascript; charset=utf-8');
+  const again = async (tag) => (await fetch(W.base + '/index.js', { headers: { 'if-none-match': tag } })).status;
+  assert.equal(await again(r.headers.get('etag')), 304);
+  assert.equal(await again('W/' + r.headers.get('etag')), 304); // a proxy marked it as weak
+  await fs.utimes(path.join(W.dir, 'web/index.js'), 1e9, 1e9); // the same file in a new release
+  assert.equal(await again(r.headers.get('etag')), 304);
+  await fs.writeFile(path.join(W.dir, 'web/index.js'), 'let a = 2;');
+  assert.equal(await again(r.headers.get('etag')), 200);
+  for (const p of ['/nothing.js', '/%2e%2e/secret.txt', '/..%2fsecret.txt', '/..%5csecret.txt']) assert.ok((await fetch(W.base + p)).status >= 400, p);
+  assert.equal((await fetch(W.base + '/index.js', { method: 'POST' })).status, 405);
+  await W.end();
+});
+
+test('a shared park opens for somebody else exactly as it was left', async () => {
+  const W = await world(), a = new Player(W.s.port, 'Ann');
+  const { code, look, keeper, me } = await a.make(park('first'));
+  assert.match(code, /^[2-9B-DF-HJ-NP-TV-XZ]{8}$/);
+  assert.notEqual(code, look);
+  assert.equal(keeper, me);
+  a.snap(park('later'));
+  a.say({ t: 'bye' });
+  await a.next('closed');
+  const b = new Player(W.s.port, 'Bo'), i = await b.join(code);
+  assert.equal(b.park, 'later');
+  assert.equal(i.keeper, i.me); // alone, so Bo keeps the clock
+  b.end();
+  await W.end();
+});
+
+test('a link names the park in its preview, safely', async () => {
+  const W = await world(), a = new Player(W.s.port, 'Ann');
+  const { code, look } = await a.make(park('x'), 'A"<b>&Co');
+  for (const c of [code, look, code.toLowerCase(), code.slice(0, 4) + '-' + code.slice(4)]) {
+    const t = await (await fetch(`${W.base}/${c}`)).text();
+    assert.match(t, /A&#34;&#60;b&#62;&#38;Co in Coaster World/);
+    assert.equal(t.match(/og:title/g).length, 1);
+    assert.ok(!t.includes(code), 'the page never repeats the code');
+  }
+  assert.match(await (await fetch(`${W.base}/ZZZZZZZZ`)).text(), /<title>Coaster World/);
+  a.end();
+  await W.end();
+});
+
+test('the picture of a preview has a whole address, also behind a host with https', async () => {
+  const W = await world(), a = new Player(W.s.port, 'Ann');
+  const { code } = await a.make(park('x'));
+  const see = async (p) => (await (await fetch(W.base + p, { headers: { 'x-forwarded-proto': 'https' } })).text()).match(/og:image" content="([^"]+)"/g);
+  const want = [`og:image" content="https://localhost:${W.s.port}/share.png"`];
+  for (const p of ['/', '/index.html', '/' + code, '/ZZZZZZZZ']) assert.deepEqual(await see(p), want, p);
+  a.end();
+  await W.end();
+});
+
+test('two players build at once and see the same order', async () => {
+  const W = await world(), a = new Player(W.s.port, 'Ann'), b = new Player(W.s.port, 'Bo');
+  const { code } = await a.make(park('one'));
+  const [i] = await Promise.all([b.join(code), a.hand(park('two'))]);
+  assert.equal(b.park, 'two');
+  assert.equal(i.keeper, 0);
+  assert.equal(i.me, 1);
+  assert.deepEqual((await a.next('who')).people.map((p) => p.n), ['Ann', 'Bo']);
+  a.say({ t: 'act', k: 1, d: { a: 'build', k: 'castle' } });
+  b.say({ t: 'act', k: 1, d: { a: 'path' } });
+  const [aa, bb, ab, ba] = await Promise.all([a.next('ack'), b.next('ack'), b.next('act'), a.next('act')]);
+  assert.deepEqual([ab.d.k, ab.f, ba.d.a, ba.f], ['castle', 0, 'path', 1]);
+  assert.equal(aa.n, ab.n);
+  assert.equal(bb.n, ba.n);
+  assert.deepEqual([aa.n, bb.n].sort(), [1, 2]);
+  a.say({ t: 'beat', d: { cash: 5 } });
+  assert.equal((await b.next('beat')).d.cash, 5);
+  b.say({ t: 'beat', d: { cash: 9 } }); // not the keeper: told so, and nobody hears it
+  assert.equal((await b.next('who')).keeper, 0);
+  b.say({ t: 'pace', v: 0 });
+  assert.equal((await a.next('pace')).v, 0);
+  a.end(); b.end();
+  await W.end();
+});
+
+test('whoever arrives gets what happened while the state was on its way', async () => {
+  const W = await world(), a = new Player(W.s.port, 'Ann'), b = new Player(W.s.port, 'Bo'), c = new Player(W.s.port, 'Cy');
+  const { code } = await a.make(park('one'));
+  await Promise.all([b.join(code), a.hand(park('two'))]);
+  const j = c.join(code);
+  await a.next('snap?');
+  b.say({ t: 'act', k: 1, d: { a: 'late' } }); // Ann has not heard of this when she packs up her state
+  await b.next('ack');
+  a.say({ t: 'act', k: 1, d: { a: 'mine' } });  // and this is already in it
+  a.snap(park('three'), 0);
+  const i = await j;
+  assert.equal(c.park, 'three');
+  assert.deepEqual(i.acts.map((e) => e.d.a), ['late']);
+  a.end(); b.end(); c.end();
+  await W.end();
+});
+
+test('when the keeper goes, or falls asleep, the next one carries on', async () => {
+  const W = await world(), a = new Player(W.s.port, 'Ann'), b = new Player(W.s.port, 'Bo');
+  const { code } = await a.make(park('one'));
+  await Promise.all([b.join(code), a.hand(park('two'))]);
+  b.got = [];
+  await nap(900); // Ann's game says nothing
+  let w = await b.next('who');
+  while (w.keeper !== 1) w = await b.next('who');
+  a.got = [];
+  a.say({ t: 'act', k: 1, d: { a: 'x' } }); // she wakes up: asked to catch up first
+  await a.next('wake');
+  a.say({ t: 'back', since: 0 });
+  assert.equal((await a.next('in')).keeper, 1);
+  b.end();
+  w = await a.next('who');
+  while (w.keeper !== 0) w = await a.next('who');
+  a.end();
+  await W.end();
+});
+
+test('a keeper that never answers does not lock the door', async () => {
+  const W = await world(), a = new Player(W.s.port, 'Ann'), b = new Player(W.s.port, 'Bo');
+  const { code } = await a.make(park('one'));
+  const i = await b.join(code);
+  assert.equal(b.park, 'one');
+  assert.equal(i.keeper, i.me);
+  a.end(); b.end();
+  await W.end();
+});
+
+test('a short break in the line costs nothing', async () => {
+  const W = await world(), a = new Player(W.s.port, 'Ann'), b = new Player(W.s.port, 'Bo');
+  const { code } = await a.make(park('one'));
+  const [i] = await Promise.all([b.join(code), a.hand(park('two'))]);
+  a.say({ t: 'act', k: 1, d: { a: 'one' } });
+  const e = await b.next('act');
+  b.w.terminate();
+  await a.next('who');
+  a.say({ t: 'act', k: 2, d: { a: 'two' } });
+  await a.next('ack');
+  const b2 = new Player(W.s.port, 'Bo'), r = await b2.join(code, { epoch: i.epoch, since: e.n, me: i.me });
+  assert.equal(r.blob, false);
+  assert.equal(r.me, i.me);
+  assert.deepEqual(r.acts.map((q) => q.d.a), ['two']);
+  a.end(); b2.end();
+  await W.end();
+});
+
+test('looking is not touching', async () => {
+  const W = await world(), a = new Player(W.s.port, 'Ann'), v = new Player(W.s.port, 'Vi');
+  const { code, look } = await a.make(park('one'));
+  const [i] = await Promise.all([v.join(look), a.hand(park('two'))]);
+  assert.equal(i.seeing, true);
+  assert.equal(i.code, '');
+  assert.ok(!JSON.stringify(i).includes(code));
+  v.say({ t: 'act', k: 1, d: { a: 'scrap' } });
+  v.say({ t: 'pace', v: 0 });
+  v.snap(park('evil'));
+  await nap(100);
+  assert.ok(!a.got.some((m) => ['act', 'pace'].includes(m.t)));
+  a.end();
+  await v.next('who');
+  await nap(50);
+  v.end();
+  await nap(100);
+  const b = new Player(W.s.port, 'Bo');
+  await b.join(code);
+  assert.equal(b.park, 'two');
+  b.end();
+  await W.end();
+});
+
+/** Loses every stored park, as a host does that keeps no files. With TEST_DATABASE_URL set these tests run on that database: use an empty one. */
+async function wipe(dir) {
+  if (!process.env.TEST_DATABASE_URL) return fs.rm(path.join(dir, 'data'), { recursive: true });
+  const { default: pg } = await import('pg'), c = new pg.Client({ connectionString: process.env.TEST_DATABASE_URL });
+  await c.connect();
+  await c.query('delete from coaster_parks');
+  await c.end();
+}
+test('parks outlive the server, and a park it lost comes back from a player', async () => {
+  const W = await world(), a = new Player(W.s.port, 'Ann');
+  const { code, look } = await a.make(park('kept'));
+  a.snap(park('kept well'));
+  await nap(60);
+  await W.s.stop();
+  let s = await W.open();
+  const b = new Player(s.port, 'Bo');
+  await b.join(code);
+  assert.equal(b.park, 'kept well');
+  b.end();
+  await nap(50);
+  await s.stop();
+  await wipe(W.dir);
+  s = await W.open(); // the disk was wiped
+  const c = new Player(s.port, 'Cy');
+  assert.deepEqual([(await c.join(code)).t, c.in.why], ['no', 'missing']);
+  assert.equal((await c.join(code, { have: Date.now() - 9000, look })).t, 'yours');
+  c.snap(park('brought back'));
+  const i = await c.next('in');
+  assert.deepEqual([i.code, i.look, i.keeper], [code, look, i.me]);
+  c.end();
+  await nap(60);
+  const d = new Player(s.port, 'Di');
+  await d.join(look);
+  assert.equal(d.park, 'brought back');
+  d.end();
+  await W.end(s);
+});
+
+test('a pasted database address is understood, and rubbish is refused', () => {
+  const u = 'postgresql://me:pass@ep-a-1-pooler.us-east-2.aws.example.tech/db?sslmode=verify-full&channel_binding=require';
+  for (const t of [u, `  ${u}\n`, `psql '${u}'`, `"${u}"`, u.replace('verify-full', 'require')]) assert.equal(address(t), u);
+  assert.equal(address('postgres://a:b@localhost:5/x?sslmode=disable'), 'postgres://a:b@localhost:5/x?sslmode=disable');
+  for (const t of ['me', 'https://console.example.tech/app']) assert.throws(() => address(t), /should start with postgresql/);
+});
+
+test('the game is there while the database is not', async () => {
+  const W = await world({ store: await openStore({ DATABASE_URL: 'postgres://a:b@127.0.0.1:1/x?sslmode=disable' }) });
+  assert.equal(await (await fetch(W.base + '/health')).text(), 'ok');
+  assert.match(await (await fetch(W.base + '/ZZZZZZZZ')).text(), /<title>Coaster World/);
+  const a = new Player(W.s.port, 'Ann');
+  assert.deepEqual(await a.join('ZZZZZZZZ'), { t: 'no', why: 'broken' });
+  a.end();
+  await W.end();
+});
+
+test('the newer copy wins', async () => {
+  const W = await world(), a = new Player(W.s.port, 'Ann');
+  const { code, look } = await a.make(park('server'));
+  a.end();
+  await nap(50);
+  const b = new Player(W.s.port, 'Bo');
+  await b.join(code, { have: Date.now() - 60000, look }); // older than what is here
+  assert.equal(b.park, 'server');
+  b.end();
+  await nap(50);
+  const c = new Player(W.s.port, 'Cy');
+  assert.equal((await c.join(code, { have: Date.now() + 5000, look })).t, 'yours');
+  c.snap(park('mine'));
+  await c.next('in');
+  c.end();
+  await nap(50);
+  const d = new Player(W.s.port, 'Di');
+  await d.join(code);
+  assert.equal(d.park, 'mine');
+  d.end();
+  await W.end();
+});
+
+test('rubbish is ignored', async () => {
+  const W = await world(), a = new Player(W.s.port, 'Ann');
+  await a.up;
+  for (const t of ['', '{', '[]', 'null', '{"t":"constructor"}', '{"t":"__proto__"}', '{"t":"act"}', '{"t":"join"}', '{"t":"back"}', '{"t":"sync"}']) a.w.send(t);
+  assert.equal((await a.next('no')).why, 'missing');
+  a.say({ t: 'make', name: 'x' });
+  a.blob(Buffer.from('not a park at all, sorry about that'));
+  await nap(80);
+  assert.equal(W.s.rooms.size, 0);
+  const { code } = await a.make(park('ok'));
+  const l = Array.from({ length: 9 }, (_, i) => new Player(W.s.port, 'P' + i));
+  const answers = Promise.all(l.map((p) => p.join(code)));
+  for (let i = 0; i < 9; i++) a.snap(park('ok'), 0);
+  const r = await answers;
+  assert.equal(r.filter((m) => m.t === 'no' && m.why === 'full').length, 2);
+  for (const p of l) p.end();
+  a.end();
+  await W.end();
+});

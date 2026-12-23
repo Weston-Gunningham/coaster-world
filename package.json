@@ -1,0 +1,19 @@
+{
+  "name": "coaster-world",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A retro theme park game: buy land, design coasters and water rides, open more parks, and share them with a link.",
+  "engines": { "node": ">=20 <27" },
+  "scripts": {
+    "start": "node server.mjs",
+    "build": "node tools/build.mjs web",
+    "build:windows": "node tools/build.mjs windows",
+    "squeeze": "node tools/squeeze.mjs",
+    "test": "node --test tests/"
+  },
+  "dependencies": {
+    "pg": "^8.13.1",
+    "ws": "^8.18.0"
+  }
+}

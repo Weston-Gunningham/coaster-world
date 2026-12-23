@@ -1,0 +1,9 @@
+* text=auto eol=lf
+*.png binary
+*.wav binary
+*.bin binary
+*.wasm binary
+*.pck binary
+*.park binary
+# The built game goes to the host byte for byte.
+build/web/** -text

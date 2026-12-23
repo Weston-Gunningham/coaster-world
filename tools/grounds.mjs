@@ -1,0 +1,13 @@
+// Draws what grass, sand, stone and snow look like from above. 128 x 128 texels cover 4 x 4 tiles. node tools/grounds.mjs
+import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { Img, rng } from './px.mjs';
+const ART = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'project/art'), S = 128, sheet = new Img(S * 2, S * 2, '#808080');
+const cell = (id, f) => { const R = rng(id * 331 + 17), a = Array.from({ length: S }, () => new Array(S).fill(128)), w = (v) => ((v % S) + S) % S; f((x, y, v) => { a[w(y | 0)][w(x | 0)] = v; }, R, (x, y) => a[w(y | 0)][w(x | 0)]);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const v = Math.max(0, Math.min(255, Math.round(a[y][x]))); sheet.set((id % 2) * S + x, (id >> 1) * S + y, [v, v, v, 255]); } };
+const cloud = (R, n, r) => { const b = Array.from({ length: n }, () => [R() * S, R() * S, r * (0.5 + R()), R() < 0.5 ? -1 : 1]); return (x, y) => { let s = 0; for (const [bx, by, br, q] of b) { let dx = Math.abs(x - bx), dy = Math.abs(y - by); dx = Math.min(dx, S - dx); dy = Math.min(dy, S - dy); const d = (dx * dx + dy * dy) / (br * br); if (d < 1) s += q * (1 - d); } return s; }; };
+cell(0, (p, R) => { const c = cloud(R, 40, 20); for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) p(x, y, 126 + c(x, y) * 7 + (R() < 0.1 ? -8 : 0));   // grass: soft patches, little tufts
+  for (let i = 0; i < 420; i++) { const x = R() * S, y = R() * S, k = R(); if (k < 0.72) { p(x, y, 146); p(x, y + 1, 138); p(x + 1, y + 1, 110); } else if (k < 0.9) { p(x, y, 108); p(x + 1, y, 112); } else { p(x - 1, y, 142); p(x + 1, y, 146); p(x, y + 1, 104); p(x - 1, y - 1, 150); } } });
+cell(1, (p, R) => { const c = cloud(R, 30, 18); for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) p(x, y, 127 + c(x, y) * 4 + Math.sin((y + Math.sin(x / 9) * 3) * 0.55) * 4 + (R() < 0.05 ? -14 : 0) + (R() < 0.03 ? 14 : 0)); });   // sand: ripples and specks
+cell(2, (p, R) => { const c = cloud(R, 60, 12); for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) p(x, y, 124 + c(x, y) * 13 + R() * 6);   // stone and soil: chips and cracks
+  for (let i = 0; i < 120; i++) { const x = R() * S, y = R() * S, w = 2 + R() * 4; for (let j = 0; j < w; j++) { p(x + j, y, 152); p(x + j, y + 1, 128); p(x + j + 1, y + 2, 94); } } });
+cell(3, (p, R) => { const c = cloud(R, 30, 24); for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) p(x, y, 128 + c(x, y) * 4 + (R() < 0.012 ? 24 : 0)); for (let i = 0; i < 40; i++) { const x = R() * S, y = R() * S; p(x, y, 112); p(x + 1, y, 116); } });   // snow
+sheet.save(path.join(ART, 'grounds.png')); console.log('grounds');

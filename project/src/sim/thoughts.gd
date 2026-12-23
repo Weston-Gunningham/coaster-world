@@ -1,0 +1,55 @@
+class_name Thoughts
+extends RefCounted
+## What guests say to themselves. %s is what they are thinking about. face: how they feel, 0 cross to 4 delighted.
+
+const ALL := {
+	hello = { face = 3, say = ["Here at last!", "I smell popcorn and adventure.", "Where do we start?"] },
+	loved = { face = 4, say = ["%s! AGAIN! AGAIN!", "I left my voice on %s.", "%s is the best thing with bolts in it.", "My knees are still laughing after %s."] },
+	good = { face = 3, say = ["%s was good fun.", "I liked %s a lot.", "Well, %s was worth the walk."] },
+	dull = { face = 1, say = ["I nearly fell asleep on %s.", "My gran drives faster than %s.", "%s needs more... anything."] },
+	scared = { face = 1, say = ["%s was far too much for me.", "I kept my eyes shut the whole way round %s.", "I need a sit-down after %s."] },
+	dizzy = { face = 1, say = ["Is the ground still going round? Thanks, %s.", "%s has rearranged my lunch."] },
+	too_wild = { face = 2, say = ["%s looks too wild for me.", "Nope. Not %s. Not today."] },
+	too_tame = { face = 2, say = ["%s looks a bit sleepy.", "I want something faster than %s."] },
+	dear = { face = 0, say = ["That price for %s? Is it made of gold?", "I am not paying that much for %s.", "My wallet just whimpered at %s."] },
+	cheap = { face = 4, say = ["%s is a proper bargain!", "At that price I could ride %s all day."] },
+	gate_dear = { face = 1, say = ["It cost a lot just to walk through the gate.", "That was a big ticket for the front door."] },
+	queue = { face = 1, say = ["I have grown a beard waiting for %s.", "Does the line for %s have a line?", "I could have built %s faster than this."] },
+	full = { face = 1, say = ["The queue for %s is spilling over.", "No room left in the line for %s."] },
+	broke = { face = 1, say = ["%s has broken down. Typical.", "I was next for %s!"] },
+	shut = { face = 1, say = ["%s is closed.", "I came all this way and %s is shut."] },
+	hungry = { face = 2, say = ["My tummy is making whale noises.", "I could eat a picnic table."] },
+	no_food = { face = 1, say = ["There is nothing to eat round here.", "I would swap my shoes for a sandwich."] },
+	thirsty = { face = 2, say = ["I am as dry as a biscuit.", "Somebody, anybody, a drink."] },
+	no_drink = { face = 1, say = ["Nowhere sells drinks! Nowhere!", "I have started looking fondly at puddles."] },
+	need_loo = { face = 1, say = ["I am doing the little dance now.", "Where. Are. The. Toilets."] },
+	no_loo = { face = 0, say = ["A whole park and not one toilet I can find.", "This is an emergency and nobody planned for it."] },
+	tired = { face = 2, say = ["My feet have resigned.", "I would like to marry a bench."] },
+	no_bench = { face = 1, say = ["There is nowhere to sit down.", "Not a bench in sight."] },
+	ate = { face = 3, say = ["That %s hit the spot.", "I have %s on my chin and no regrets."] },
+	drank = { face = 3, say = ["Ahh. That %s was perfect.", "Bubbles in my nose. Lovely."] },
+	bought = { face = 4, say = ["Look at my new %s!", "This %s and I are friends for life."] },
+	relief = { face = 3, say = ["Much better.", "I am a new person."] },
+	mended = { face = 3, say = ["A sit-down and a biscuit. All fixed."] },
+	litter = { face = 0, say = ["There is rubbish everywhere.", "I just stepped on a chip. Then another."] },
+	puddle = { face = 0, say = ["Eww. Watch your step.", "Somebody lost their lunch here."] },
+	pretty = { face = 4, say = ["It is lovely round here.", "Somebody really cares about this garden.", "I am taking a photo of that hedge."] },
+	plain = { face = 2, say = ["This bit is very... flat.", "A flower or two would not hurt."] },
+	music = { face = 4, say = ["This tune is stuck in my head and I like it.", "I cannot walk and not dance."] },
+	show = { face = 4, say = ["The performer pulled a face at me!", "I have not laughed like that in weeks."] },
+	rain = { face = 1, say = ["It is raining down my neck.", "My chips are soup now."] },
+	dry = { face = 3, say = ["Rain? What rain? I have a poncho."] },
+	poor = { face = 2, say = ["I have spent all my money.", "Three coins and a button. That is what I have left."] },
+	lost = { face = 0, say = ["I cannot find the way anywhere.", "I have seen this bin before."] },
+	bored = { face = 1, say = ["I have run out of things to do.", "Is this all there is?"] },
+	home_happy = { face = 4, say = ["Best day in ages. Home time.", "I am telling everyone about this place."] },
+	home = { face = 2, say = ["Time to head home.", "That is enough for one day."] },
+	home_sad = { face = 0, say = ["I am going home. Hmph.", "Next time we go bowling."] },
+	smash = { face = 0, say = ["That bench looked at me funny."] },
+	lamp = { face = 3, say = ["It is magical here with the lights on."] },
+	dark = { face = 1, say = ["I cannot see my own shoes on this path."] },
+}
+static func line(q: Array) -> String:
+	var a: Array = ALL[q[0]].say; var s: String = a[absi(hash(str(q[1]) + q[0]) + int(q[2])) % a.size()]
+	return s % q[1] if s.contains("%s") else s
+static func face(q: Array) -> int: return ALL[q[0]].face

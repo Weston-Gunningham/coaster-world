@@ -1,0 +1,15 @@
+{
+  "name": "Coaster World",
+  "short_name": "Coaster World",
+  "description": "Buy land, design your own coasters and water rides, open more parks, and share them with a link.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "fullscreen",
+  "background_color": "#232144",
+  "theme_color": "#232144",
+  "icons": [
+    { "src": "index.icon.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
