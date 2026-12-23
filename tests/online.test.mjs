@@ -1,7 +1,8 @@
 // Real copies of the game play together through a real server. Needs Godot: node --test tests/online.test.mjs
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
@@ -45,6 +46,12 @@ const same = async (a, b, what) => { // both have settled on the same park
   const [x, y] = await Promise.all([a.state(), b.state()]);
   assert.fail(`${what}: the copies differ\n${JSON.stringify(x)}\n${JSON.stringify(y)}`);
 };
+
+after(() => {
+  fs.rmSync(dir, { recursive: true, force: true });
+  const u = path.join(process.env.APPDATA || '', 'Godot/app_userdata/Coaster World', 'test_' + RUN);
+  if (process.env.APPDATA && fs.existsSync(u)) fs.rmSync(u, { recursive: true });
+});
 
 test('two people build one park together', { timeout: 100000 }, async (t) => {
   let s = await start({ port: 0, store: await openStore({ DATA_DIR: path.join(dir, 'data') }), wait: 1500, quiet: 5000, linger: 400, flushEvery: 200 });
@@ -187,8 +194,31 @@ test('two people build one park together', { timeout: 100000 }, async (t) => {
   } finally {
     for (const c of copies) c.kill();
     await s.stop();
-    fs.rmSync(dir, { recursive: true, force: true });
-    const u = path.join(process.env.APPDATA || '', 'Godot/app_userdata/Coaster World', 'test_' + RUN);
-    if (process.env.APPDATA && fs.existsSync(u)) fs.rmSync(u, { recursive: true });
+  }
+});
+
+test('a server that is still waking up is waited for', { timeout: 60000 }, async () => {
+  let rings = 0;
+  const asleep = http.createServer((q, r) => r.writeHead(503).end());
+  asleep.on('upgrade', (q, line) => { rings++; line.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nContent-Length: 0\r\n\r\n'); });
+  await new Promise((ok) => asleep.listen(0, ok));
+  const port = asleep.address().port, d = new Copy('d', port);
+  let s = null;
+  try {
+    await d.line();
+    await d.say('begin Sleepy Park', 'share');
+    await nap(15000);
+    assert.ok(rings > 3, 'it keeps trying');
+    assert.equal((await d.state()).state, 'busy');
+    asleep.closeAllConnections();
+    await new Promise((ok) => asleep.close(ok));
+    s = await start({ port, store: await openStore({ DATA_DIR: path.join(dir, 'data3') }) });
+    assert.match((await d.until('online', (q) => q.state === 'on')).code, /^[A-Z0-9]{8}$/);
+    assert.deepEqual(d.errors, []);
+    await d.quit();
+  } finally {
+    d.kill();
+    asleep.close();
+    await s?.stop();
   }
 });

@@ -74,14 +74,14 @@ export async function start({ port = Number(process.env.PORT) || 8792, root = pa
     st.pipe(r);
   }
 
-  /** The page, plain or behind a shared link. Then its preview names the park, so a message with the link says what it is. */
+  /** The page, plain or behind a shared link. Then its preview names the park, so a message with the link says what it is. A slow store does not hold it up. */
   async function page(q, r, code) {
     let html;
     try { html = await fs.promises.readFile(path.join(root, 'index.html'), 'utf8'); } catch { r.writeHead(404).end('Not found'); return; }
     const host = `${String(q.headers['x-forwarded-proto'] || 'http').split(',')[0].trim()}://${q.headers.host}`;
     html = html.replace('content="/share.png"', () => `content="${esc(host)}/share.png"`); // a preview only finds a whole address
     let info = null;
-    if (code) try { info = (active(code)?.rec ?? await store.find(code))?.info; } catch (e) { console.error('store:', e.message); }
+    if (code) try { info = (active(code)?.rec ?? await Promise.race([store.find(code), new Promise((ok) => setTimeout(ok, 2500, null).unref())]))?.info; } catch (e) { console.error('store:', e.message); }
     if (info?.title) {
       const say = `${info.guests} guests are inside right now. Open the link to look after the park together.`;
       const tags = `<meta property="og:title" content="${esc(info.title)} in Coaster World"><meta property="og:description" content="${esc(say)}"><meta property="og:image" content="${esc(host)}/share.png"><meta name="twitter:card" content="summary_large_image">`;
@@ -297,7 +297,8 @@ export async function start({ port = Number(process.env.PORT) || 8792, root = pa
 
   wss.on('connection', (w, q) => {
     if (wss.clients.size > 800) { w.close(1013); return; }
-    w.ip = String(q.headers['x-forwarded-for'] || q.socket.remoteAddress || '').split(',')[0].trim();
+    // Render stands behind Cloudflare, which writes the visitor's address itself. The other header can be made up.
+    w.ip = String(q.headers['cf-connecting-ip'] || q.headers['x-forwarded-for'] || q.socket.remoteAddress || '').split(',')[0].trim();
     w.alive = true;
     w.count = 0;
     w.t0 = Date.now();

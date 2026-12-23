@@ -6,4 +6,4 @@
 4. Read [ONLINE](ONLINE.md) before touching sharing, the server or hosting.
 5. Run the checks in [README](README.md) after a change. Never call something checked that was not.
 
-The game is not online yet, and nothing has been published. Publishing, spending money and making accounts need the owner's yes.
+The game is live at https://coaster-world.onrender.com. A push to `main` goes live by itself, so run the checks and ask the owner first. Spending money and making accounts need the owner's yes too.

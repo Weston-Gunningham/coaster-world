@@ -1,5 +1,7 @@
 # Coaster World
 
+**Play it: https://coaster-world.onrender.com** in any browser, on a phone or a computer. After a quiet spell the free server is asleep, and the first visit waits about a minute.
+
 An original theme park game with the look and feel of the classic management games of around 2000. Every ride, name, picture, sound and tune is made for this game. Nothing is copied from another one.
 
 - One map has 1024 plots of land. You own four at the start, one good field, and can buy the plots next to your land at any time.
@@ -19,9 +21,7 @@ npm start
 
 Open http://localhost:8792 on this computer. `localhost` never works from a phone. A phone on the same Wi-Fi needs this computer's network address instead, in the form `http://<address>:8792`, while the server is running. Find it with `ipconfig`, under IPv4. Windows may ask once whether to let Node through the firewall.
 
-Without a browser: `build/windows/CoasterWorld.exe`. It is one file and needs no installing. It can share parks only when it was built with a server's address, see [ONLINE](ONLINE.md).
-
-The game is not on the internet yet. [ONLINE](ONLINE.md) says what that takes.
+Without a browser: `build/windows/CoasterWorld.exe`. It is one file and needs no installing. It shares parks through the site, whose address is in `project/server.txt`. [ONLINE](ONLINE.md) says how sharing works and where the site runs.
 
 ## Controls
 
@@ -68,7 +68,7 @@ npm run build:windows
 
 | Command | What it does | Takes |
 |---|---|---|
-| `npm test` | The server, then real copies of the game that build one park together | Half a minute |
+| `npm test` | The server, then real copies of the game that build one park together, and one that waits for a server to wake up | 1 minute |
 | `./chk.sh` | Compiles every script and shader | 10 seconds |
 | `./t.sh park` | Builds a park from nothing: paths, rides, crews, guests, breakdowns, saving | 20 seconds |
 | `./t.sh track` | Every piece of track joins smoothly, trains behave | 20 seconds |

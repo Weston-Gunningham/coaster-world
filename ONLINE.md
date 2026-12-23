@@ -46,20 +46,39 @@ Limits: 8 people, 4 MB a state, 600 remembered commands, 30 new parks an hour fr
 
 Both ways pass the same tests. To run them on a database: `TEST_DATABASE_URL=postgres://... node --test tests/server.test.mjs`. Use an empty one, the tests delete every park in it.
 
-## Putting it online
+## Where it runs
 
-Not done yet. It needs the owner's yes, and it needs somewhere that keeps the parks. Checked on the hosts' own pages on 2026-12-23:
+Live since 2026-12-23 at https://coaster-world.onrender.com, a free web service on Render, in Ohio. It is built from the `main` branch of https://github.com/Weston-Gunningham/coaster-world. **Whatever is pushed to `main` goes live** about a minute later.
+
+| Setting on Render | Value |
+|---|---|
+| Build | `npm ci && npm run squeeze` |
+| Start | `npm start` |
+| Health check | `/health` |
+| `DATABASE_URL` | Not set yet. The owner enters it, see below |
+
+The free plan sleeps after 15 minutes without players. Render says it needs about a minute to wake up. Tried once, on 2026-12-23, it took 12 seconds. The game waits up to 100 seconds for it. The plan includes 5 GB of traffic a month, and a first visit takes about 11 MB, so that is about 450 first visits. Browsers keep the files afterwards, also after a new release, as long as a file is still the same.
+
+### Still to do: the database
+
+A free server loses its disk whenever it sleeps. Without a database a shared park is then gone from the server, and comes back only when somebody who has played it opens it again. With a database parks are kept for good.
+
+1. Make a free account at https://neon.com and a project in it. Region: AWS US East 2 (Ohio), close to the server.
+2. Press **Connect** in the project and copy the connection string. It starts with `postgresql://`. It holds a password, so it goes nowhere but into the next step.
+3. On Render open **coaster-world**, then **Environment**, then **Add variable**. The key is `DATABASE_URL`, the value is the connection string. Save with **Save and deploy**.
+4. It works when the log on Render says `parks in database` and `database: ready`.
+
+The server makes its table itself. It also starts, and serves the game, when the database cannot be reached. Then only shared parks do not open.
+
+### Other ways, and what they cost
+
+Checked on the hosts' own pages on 2026-12-23.
 
 | Way | A month | What it means |
 |---|---|---|
-| Render free web service + free Neon database | $0 | Parks are kept for good. After 15 quiet minutes the server sleeps, and the next visit waits about a minute. Needs a Neon account, no card |
-| Render paid web service with a 1 GB disk | $7.25 | Parks are kept. Never sleeps |
-| Render free web service + paid Render database | from $6 | Parks are kept. Sleeps |
+| Render free web service + free Neon database | $0 | The way chosen here. Needs a Neon account, no card |
+| Render paid web service with a 1 GB disk | $7.25 | Never sleeps, needs no database. Set `DATA_DIR` to the disk |
+| Render free web service + paid Render database | from $6 | Sleeps |
 | Render free web service + free Render database | $0 | The database is deleted after 30 days and a 14 day grace period |
-| Render free web service alone | $0 | Stored parks vanish at every sleep. Links then only work after a player who has the park comes back first |
 
-Steps: push the repo, with the release build in `build/web`, to GitHub. On Render make a web service from it: build `npm ci && npm run squeeze`, start `npm start`, health check `/health`. Set `DATABASE_URL`, or `DATA_DIR` to the disk. The owner enters the database address themself.
-
-A download is about 11 MB. Render's free plan includes 5 GB of traffic a month, so about 450 first visits. Browsers keep the files afterwards.
-
-For a Windows copy that can share parks, build it with the site's address: `node tools/build.mjs windows server=https://...`.
+A Windows copy for another address: `node tools/build.mjs windows server=https://...`. The address stays in `project/server.txt`.

@@ -2,10 +2,11 @@
 
 | Gap | Detail |
 |---|---|
-| Not on the internet | A link only works on this computer or the same Wi-Fi until the server is online. See [ONLINE](ONLINE.md) |
+| The site forgets shared parks when it sleeps | Until it has a database. After 15 minutes without players the free server sleeps and loses its disk. A park comes back when somebody who has played it opens it. See [ONLINE](ONLINE.md) |
+| The first visit after a quiet spell waits about a minute | The free server is waking up |
 | Never tried on a real phone | Checked at phone sizes on a computer. Touch feel, heat and frame rate are unknown |
 | Sound never heard by a person | It plays, and its loudness was measured. Whether it sounds good is unknown |
-| Online tested on one computer only | Two copies through the real server. Two people on different networks, and three or more, are untested |
+| Online tested from one computer only | Three copies at once through the live site, and a browser together with the Windows version. Two people on different networks are untested |
 | Sending a link with a phone's share sheet | Not tried on a phone |
 | A page in a hidden tab stops | Browsers do that. Building time and earnings carry on, guests stand still. If somebody else is in the park, theirs carries on |
 | "Finish it for me" sometimes finds no way | 44 of 48 tries in a crowded park. The rest were boxed in. It then says so |

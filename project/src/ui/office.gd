@@ -277,7 +277,7 @@ class Share extends Page:
 		var was := n.key()
 		lives.append(func() -> void: if n.key() != was: rebuild.call_deferred())
 		if n.state == "busy":
-			say("Talking to the server...")
+			say("Talking to the server. It may need a minute to wake up.")
 			return
 		if n.code == "":
 			var h := UI.row(6)

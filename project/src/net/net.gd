@@ -5,6 +5,7 @@ extends Node
 
 const BEAT := 1.5                 # seconds between two reports of the keeper
 const BIG := 6 * 1024 * 1024
+const PATIENCE := 100.0           # seconds to wait for a server. A free one sleeps when nobody plays and needs about a minute to wake up
 const LETTERS := "23456789BCDFGHJKMNPQRSTVWXZ"
 const NAMES := [["Sunny", "Lucky", "Merry", "Brave", "Fuzzy", "Jolly", "Dizzy", "Snappy"], ["Otter", "Robin", "Fox", "Panda", "Gecko", "Moose", "Badger", "Koala"]]
 
@@ -40,6 +41,7 @@ var _lag := 0.0                   # how far the keeper's clock is ahead of ours
 var _beat_in := 0.0
 var _turn := 0
 var _again := 0.0
+var _ringing := 0.0               # how long this try has been without an answer
 var _tries := 0
 var _since := 0.0                 # how long this state has lasted
 var _gone := 0.0                  # how long we slept
@@ -138,6 +140,7 @@ func _ring() -> void:
 	_ws.max_queued_packets = 4096
 	_said = false
 	_fresh_line = true
+	_ringing = 0.0
 	if _ws.connect_to_url(u.replace("http", "ws") + "/ws") != OK: _ws = null
 	_again = 1.5
 func _fail(t: String) -> void:
@@ -262,7 +265,8 @@ func _cut() -> void: # the line went dead
 	_ws = null
 	match state:
 		"busy":
-			if _since > 75.0 or (_tries > 5 and _since > 12.0): _fail("The server cannot be reached. Check the internet and try again.")
+			if _since > PATIENCE: _fail("The server cannot be reached. Check the internet and try again.")
+			elif OS.has_feature("web") and not bool(JavaScriptBridge.eval("navigator.onLine", true)): _fail("The server cannot be reached, because this device is offline.")
 			else: _again = 2.0
 		"on":
 			_go("lost")
@@ -293,6 +297,11 @@ func _process(dt: float) -> void:
 		return
 	_ws.poll()
 	match _ws.get_ready_state():
+		WebSocketPeer.STATE_CONNECTING:
+			_ringing += dt
+			if _ringing > 40.0 or (state == "busy" and _since > PATIENCE): # nobody picks up
+				_ws.close()
+				_cut()
 		WebSocketPeer.STATE_OPEN:
 			if not _said:
 				_said = true
@@ -344,7 +353,7 @@ func _refused(why: String) -> void:
 	match why:
 		"full": _fail("Eight people are in this park already. Try again later.")
 		"often": _fail("That was a lot of tries. Wait a few minutes.")
-		"missing": _fail("There is no park behind this code. Ask for a new link.")
+		"missing": _fail("There is no park behind this code right now. Check the code, or ask whoever sent it to open the park once.")
 		_: _fail("The server had a problem. Try again in a moment.")
 
 func _who(m: Dictionary) -> void:

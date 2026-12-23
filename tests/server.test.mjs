@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import WebSocket from 'ws';
@@ -268,6 +269,17 @@ test('the game is there while the database is not', async () => {
   const a = new Player(W.s.port, 'Ann');
   assert.deepEqual(await a.join('ZZZZZZZZ'), { t: 'no', why: 'broken' });
   a.end();
+  await W.end();
+});
+
+test('a database that never answers does not hold up the page', async () => {
+  const lines = new Set(), mute = net.createServer((l) => { lines.add(l); l.on('error', () => {}); });
+  await new Promise((ok) => mute.listen(0, '127.0.0.1', ok));
+  const W = await world({ store: await openStore({ DATABASE_URL: `postgres://a:b@127.0.0.1:${mute.address().port}/x?sslmode=disable` }) }), t = Date.now();
+  assert.match(await (await fetch(W.base + '/ZZZZZZZZ')).text(), /<title>Coaster World/);
+  assert.ok(Date.now() - t < 4000, 'the page came in time');
+  for (const l of lines) l.destroy();
+  mute.close();
   await W.end();
 });
 

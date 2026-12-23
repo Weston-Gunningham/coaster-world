@@ -1,6 +1,6 @@
 # Coaster World | Maintenance guide
 
-**What:** an original retro theme park game in Godot 4.7.2 for browsers, phones and Windows. Players buy land, design coasters and water rides, wait for real building crews, open more parks and become a franchise. A Node server shares parks by link. Start with [START-HERE](START-HERE.md).
+**What:** an original retro theme park game in Godot 4.7.2 for browsers, phones and Windows. Players buy land, design coasters and water rides, wait for real building crews, open more parks and become a franchise. A Node server shares parks by link. Live at https://coaster-world.onrender.com: a push to `main` goes live, so ask the owner first. Start with [START-HERE](START-HERE.md).
 
 ## Where things are
 
