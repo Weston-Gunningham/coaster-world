@@ -14,12 +14,18 @@ const ABC = '23456789BCDFGHJKMNPQRSTVWXZ'; // no letters or figures that look al
 const PEOPLE = 8;
 const BLOB = 4 * 1024 * 1024;
 const LOG = 600;
+const HANDS = 4000; // devices that are counted in one park
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png',
   '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.wasm': 'application/wasm', '.webmanifest': 'application/manifest+json', '.pck': 'application/octet-stream', '.txt': 'text/plain; charset=utf-8',
 };
 
-export async function start({ port = Number(process.env.PORT) || 8792, root = path.join(HERE, 'build/web'), store = null, wait = 5000, quiet = 9000, linger = 60000, flushEvery = 15000 } = {}) {
+/** Which game the page holds. The build writes it down (net.gd, GAME). */
+function theGame(root) {
+  try { return Number(JSON.parse(fs.readFileSync(path.join(root, 'build.json'), 'utf8')).game) || 0; } catch { return 0; }
+}
+
+export async function start({ port = Number(process.env.PORT) || 8792, root = path.join(HERE, 'build/web'), store = null, wait = 5000, quiet = 9000, linger = 60000, flushEvery = 15000, game = theGame(root) } = {}) {
   store ??= await openStore();
   const rooms = new Map(); // code -> room
   const looks = new Map(); // look code -> code, for rooms that are open
@@ -118,8 +124,11 @@ export async function start({ port = Number(process.env.PORT) || 8792, root = pa
   const here = (R) => all(R).filter((w) => w.ready && !w.away); // they get everything that happens
   const makeCode = () => Array.from({ length: 8 }, () => ABC[randomInt(ABC.length)]).join('');
 
-  function openRoom(rec) {
-    const R = { rec, people: new Map(), keeper: -1, n: 0, log: [], waiting: [], asked: 0, beat: Date.now(), pace: 1, epoch: randomBytes(6).toString('hex'), dirty: false, writing: null, last: 0, shut: null };
+  /** A park as it was stored: its newest state, and what was done after that. from is the device that sent the state, which holds the actions up to number at, and that device's own ones up to head. */
+  function openRoom({ info, from = '', ...rec }) {
+    const { hands, acts = [], epoch: old = '', ...rest } = info ?? {}, epoch = randomBytes(6).toString('hex');
+    const log = acts.map(({ d, h }, i) => ({ n: i + 1, f: -1, k: 0, d, h }));
+    const R = { rec: { ...rec, info: rest, hands: counts(hands), epoch: old || (from && epoch), at: 0, from, head: 0 }, people: new Map(), keeper: -1, own: null, n: log.length, log, waiting: [], asked: 0, beat: Date.now(), pace: 1, epoch, dirty: false, writing: null, last: 0, shut: null };
     rooms.set(rec.code, R);
     looks.set(rec.look, rec.code);
     return R;
@@ -127,13 +136,41 @@ export async function start({ port = Number(process.env.PORT) || 8792, root = pa
   const crowd = (R) => all(R).filter((w) => w.ready).map((w) => ({ i: w.slot, n: w.name, l: w.look ? 1 : 0, a: w.away ? 1 : 0 }));
   function who(R) { for (const w of here(R)) send(w, { t: 'who', people: crowd(R), keeper: R.keeper }); }
   /** Which of the numbered actions the stored state does not hold yet. */
-  const missing = (R) => R.log.filter((e) => (e.n > R.rec.at && e.f !== R.rec.by) || e.n > R.rec.head);
-  const strip = (l) => l.map(({ n, f, k, d }) => ({ n, f, k, d }));
+  const missing = (R) => R.log.filter((e) => (e.n > R.rec.at && e.h !== R.rec.from) || e.n > R.rec.head);
+  const strip = (l) => l.map(({ n, f, k, d, h }) => ({ n, f, k, d, h }));
+  /** An action that does nothing. Whoever names its number later was there and awake. */
+  function mark(R) {
+    R.log.push({ n: ++R.n, f: -1, k: 0, d: {}, h: '' });
+    if (R.log.length > LOG) R.log.shift();
+    for (const w of here(R)) send(w, { t: 'act', n: R.n, f: -1, d: {} });
+    return R.n;
+  }
+  /** Did this player's game look after the park last? Then nobody has a newer state, and what it missed is only what others did. */
+  const last = (R, w, since) => R.rec.from === w.id || (R.own?.id === w.id && since >= R.own.n);
+  /** Does the log still know everything after this number? */
+  const reaches = (R, since) => (R.log[0]?.n ?? R.n + 1) <= since + 1;
+  /** How much of whom is in our copy: in the stored state, and in what was done since. Null when a game made that state which did not count yet. */
+  function ours(R) {
+    if (!R.rec.hands) return null;
+    const o = { ...R.rec.hands };
+    for (const e of missing(R)) if (e.h) o[e.h] = (o[e.h] ?? 0) + 1;
+    return o;
+  }
+  /** Whether a player has a newer copy than we do. It has to hold everything that ours holds. When both hold the same, the one that was looked after longer counts. */
+  function newer(R, w, m) {
+    const own = Number(m.have) || 0, late = own > R.rec.saved + 3000, mine = counts(m.hands), here_ = ours(R);
+    if (!R.rec.blob) return own > 0;
+    if (here_) return !!mine && holds(mine, here_) && (late || !holds(here_, mine));
+    // Nobody counted: only the time can tell. A page from before the counting always says that its copy is from now. So it only has the newest one when nobody else has opened the park since.
+    return late && !(m.epoch && !w.counts && R.rec.epoch && R.rec.epoch !== m.epoch);
+  }
 
   function choose(R) { // somebody else keeps the clock
     const old = R.keeper;
-    R.keeper = here(R).find((w) => !w.look && w.slot !== old)?.slot ?? here(R).find((w) => !w.look)?.slot ?? -1;
+    const k = here(R).find((w) => !w.look && w.slot !== old) ?? here(R).find((w) => !w.look);
+    R.keeper = k?.slot ?? -1;
     R.beat = Date.now();
+    if (k) R.own = { id: k.id, n: mark(R) };
     if (R.waiting.length) ask(R);
   }
   function ask(R) { // a fresh state for whoever is at the door
@@ -152,9 +189,13 @@ export async function start({ port = Number(process.env.PORT) || 8792, root = pa
     w.ready = true;
     w.away = false;
     if (!w.look && (R.keeper < 0 || !R.people.get(R.keeper) || R.people.get(R.keeper).away)) { R.keeper = w.slot; R.beat = Date.now(); }
+    if (R.keeper === w.slot) R.own = { id: w.id, n: R.n };
     send(w, { t: 'in', me: w.slot, seeing: w.look, code: w.look ? '' : R.rec.code, look: R.rec.look, epoch: R.epoch, n: R.n, now: Date.now(), keeper: R.keeper, pace: R.pace, people: crowd(R), blob, acts });
     if (blob) w.send(R.rec.blob);
+    for (const m of w.later.splice(0)) SAY.act(w, m);
   }
+  /** Somebody did this while they were not in, or were taken for asleep. It counts as soon as they have what they missed. */
+  const later = (w, m) => { if (w.later.length < 200) w.later.push(m); };
   function drop(w) {
     const R = w.room;
     w.room = null;
@@ -178,7 +219,8 @@ export async function start({ port = Number(process.env.PORT) || 8792, root = pa
     if (!R.dirty || !R.rec.blob) return Promise.resolve();
     R.dirty = false;
     R.last = Date.now();
-    R.writing = store.put({ ...R.rec }).catch((e) => { R.dirty = true; console.error('store:', e.message); }).finally(() => { R.writing = null; });
+    const { code, look, rev, saved, info, hands, epoch, blob } = R.rec, acts = missing(R).filter((e) => e.h).map(({ d, h }) => ({ d, h }));
+    R.writing = store.put({ code, look, rev, saved, blob, info: { ...info, epoch, ...(hands && { hands }), ...(acts.length && { acts }) } }).catch((e) => { R.dirty = true; console.error('store:', e.message); }).finally(() => { R.writing = null; });
     return R.writing;
   }
 
@@ -190,14 +232,23 @@ export async function start({ port = Number(process.env.PORT) || 8792, root = pa
     seen.set(w.ip, s);
     return l.length > most;
   };
+  /** Somebody who is in needs the whole park again. A state of theirs with a lower number was on its way before they had it. */
+  function fetch(R, w) {
+    w.ready = false;
+    w.least = mark(R);
+    R.waiting.push(w);
+    ask(R);
+  }
+  /** A page that was opened before the last update. It would do something else with the same actions, so it has to be loaded again. */
+  const outdated = (w, m) => { if ((Number(m.v) || 0) >= game) return false; send(w, { t: 'no', why: 'old' }); return true; };
   const SAY = {
     make(w, m) { // a park goes online
-      if (w.room || w.making) return;
+      if (w.room || w.making || outdated(w, m)) return;
       if (often(w, 'makes', 30, 3600000)) { send(w, { t: 'no', why: 'often' }); return; }
-      w.making = { name: name(m.name), info: about(m.info) };
+      w.making = { name: name(m.name), info: about(m.info), hands: m.hands, id: hand(m.id) };
     },
     async join(w, m) {
-      if (w.room || w.joining) return;
+      if (w.room || w.joining || outdated(w, m)) return;
       const code = tidy(m.code);
       w.joining = true;
       try {
@@ -208,23 +259,33 @@ export async function start({ port = Number(process.env.PORT) || 8792, root = pa
           R = active(code);
         }
         const own = Number(m.have) || 0, back = tidy(m.look);
-        if (!R && rec) R = openRoom({ ...rec, at: 0, by: -1, head: 0 });
+        if (!R && rec) R = openRoom(rec);
         // Lost here, but this player still has it: it comes back under the same code.
-        if (!R && own > 0 && code.length === 8 && back.length === 8 && back !== code && !active(back)) R = openRoom({ code, look: back, rev: 0, saved: 0, info: {}, blob: null, at: 0, by: -1, head: 0 });
+        if (!R && own > 0 && code.length === 8 && back.length === 8 && back !== code && !active(back)) R = openRoom({ code, look: back, rev: 0, saved: 0, blob: null });
         if (!R) { send(w, { t: 'no', why: often(w, 'misses', 40, 600000) ? 'often' : 'missing' }); return; }
+        const known = hand(m.id), same = known && m.epoch === R.epoch ? R.people.get(Number(m.me)) : null;
+        if (same?.id === known) { // the same game on a new line. The old one is dead, even if nobody has noticed yet
+          same.room = null;
+          same.ready = false;
+          R.people.delete(same.slot);
+          R.waiting = R.waiting.filter((q) => q !== same);
+          same.terminate();
+        }
         if (R.people.size >= PEOPLE) { send(w, { t: 'no', why: 'full' }); return; }
         clearTimeout(R.shut);
         w.look = code === R.rec.look;
         w.name = name(m.name);
         const old = Number(m.me), free = [0, 1, 2, 3, 4, 5, 6, 7].filter((i) => !R.people.has(i));
         w.slot = free.includes(old) ? old : free[0];
+        w.id = known || 'OLDHAND' + w.slot;
+        w.counts = !!known;
         w.room = R;
         R.people.set(w.slot, w);
-        // A short break in the line: only what was missed
-        if (m.epoch === R.epoch && Number.isInteger(m.since) && (R.log[0]?.n ?? R.n + 1) <= m.since + 1) { enter(R, w, false, strip(R.log.filter((e) => e.n > m.since))); who(R); return; }
-        const k = R.people.get(R.keeper);
-        if (k && k !== w && !k.away && (k.ready || k.owes)) { R.waiting.push(w); if (k.ready) ask(R); else R.asked = Date.now(); return; }
-        if (!w.look && own > R.rec.saved + 3000) { w.owes = true; R.keeper = w.slot; send(w, { t: 'yours' }); return; } // theirs is newer than ours
+        const k = R.people.get(R.keeper), other = k && k !== w && !k.away;
+        // A short break in the line: only what was missed. But when somebody else has looked after the park meanwhile and is gone again, their state counts, not only what they did.
+        if (m.epoch === R.epoch && Number.isInteger(m.since) && reaches(R, m.since) && (other ? k.ready : last(R, w, m.since))) { enter(R, w, false, strip(R.log.filter((e) => e.n > m.since))); who(R); return; }
+        if (other && (k.ready || k.owes)) { R.waiting.push(w); if (k.ready) ask(R); else R.asked = Date.now(); return; }
+        if (!w.look && newer(R, w, m)) { w.owes = true; R.keeper = w.slot; send(w, { t: 'yours' }); return; }
         R.waiting.push(w);
         serve(R);
       } catch (e) {
@@ -235,11 +296,13 @@ export async function start({ port = Number(process.env.PORT) || 8792, root = pa
     },
     act(w, m) {
       const R = w.room;
-      if (!R || !w.ready || w.look || !m.d || typeof m.d !== 'object' || typeof m.d.a !== 'string') return;
-      const e = { n: ++R.n, f: w.slot, k: Number(m.k) || 0, d: m.d };
+      if (!R || w.look || !m.d || typeof m.d !== 'object' || typeof m.d.a !== 'string') return;
+      if (!w.ready) { later(w, m); return; }
+      const e = { n: ++R.n, f: w.slot, k: Number(m.k) || 0, d: m.d, h: w.id };
       R.log.push(e);
       if (R.log.length > LOG) R.log.shift();
-      for (const o of here(R)) send(o, o === w ? { t: 'ack', n: e.n, k: e.k } : { t: 'act', n: e.n, f: e.f, d: e.d });
+      R.dirty = true; // stored with the state until the next one holds it
+      for (const o of here(R)) send(o, o === w ? { t: 'ack', n: e.n, k: e.k } : { t: 'act', n: e.n, f: e.f, d: e.d, h: e.h });
     },
     beat(w, m) {
       const R = w.room;
@@ -248,7 +311,7 @@ export async function start({ port = Number(process.env.PORT) || 8792, root = pa
       R.beat = Date.now();
       for (const o of here(R)) if (o !== w) send(o, { t: 'beat', d: m.d });
     },
-    snap(w, m) { w.brings = { n: Number(m.n) || 0, info: about(m.info) }; }, // the state itself follows
+    snap(w, m) { w.brings = { n: Number(m.n) || 0, info: about(m.info), hands: counts(m.hands) }; }, // the state itself follows
     sync(w) { // somebody's copy has gone astray
       const R = w.room;
       if (!R || !w.ready || R.keeper === w.slot || R.waiting.includes(w)) return;
@@ -274,10 +337,10 @@ export async function start({ port = Number(process.env.PORT) || 8792, root = pa
       const R = w.room;
       if (!R || !w.ready) return;
       w.away = false;
-      const since = Number(m.since) || 0;
-      if (R.keeper !== w.slot && (!R.people.get(R.keeper) || R.people.get(R.keeper).away) && !w.look) R.keeper = w.slot;
-      if ((R.log[0]?.n ?? R.n + 1) <= since + 1) enter(R, w, false, strip(R.log.filter((e) => e.n > since)));
-      else { w.ready = false; R.waiting.push(w); ask(R); }
+      const since = Number(m.since) || 0, k = R.people.get(R.keeper), other = k && k !== w && !k.away;
+      if (!other && !w.look) { R.keeper = w.slot; R.beat = Date.now(); }
+      if (reaches(R, since) && (other || last(R, w, since))) enter(R, w, false, strip(R.log.filter((e) => e.n > since))); // as in join
+      else fetch(R, w);
       who(R);
     },
     bye(w) { drop(w); w.close(1000); },
@@ -285,10 +348,12 @@ export async function start({ port = Number(process.env.PORT) || 8792, root = pa
   function blob(w, data) {
     if (data.length < 20 || data.toString('latin1', 0, 4) !== 'CWLD') return;
     if (w.making && !w.room) { // the first state of a new shared park
-      const { info } = w.making;
+      const { info, hands, id } = w.making;
       let code = makeCode();
       while (active(code)) code = makeCode();
-      const R = openRoom({ code, look: makeCode(), rev: 1, saved: Date.now(), info, blob: data, at: 0, by: 0, head: 0 });
+      w.id = id || 'OLDHAND0';
+      w.counts = !!id;
+      const R = openRoom({ code, look: makeCode(), rev: 1, saved: Date.now(), info: { ...info, hands }, blob: data, from: w.id });
       w.name = w.making.name;
       w.making = null;
       w.look = false;
@@ -303,13 +368,19 @@ export async function start({ port = Number(process.env.PORT) || 8792, root = pa
     const R = w.room, b = w.brings;
     w.brings = null;
     if (!R || !b || w.look || (R.keeper !== w.slot && !w.owes)) return;
-    Object.assign(R.rec, { blob: data, saved: Date.now(), rev: R.rec.rev + 1, info: b.info, at: b.n, by: w.slot, head: R.n });
+    if (!w.owes) {
+      if (b.n < w.least) return;
+      // Nothing that somebody did ever goes out of a park again. A copy without it is an old one, whatever the reason, and its player gets ours.
+      if (R.rec.hands && b.hands && !holds(b.hands, R.rec.hands)) { fetch(R, w); return; }
+    }
+    Object.assign(R.rec, { blob: data, saved: Date.now(), rev: R.rec.rev + 1, info: b.info, hands: b.hands, epoch: R.epoch, at: b.n, from: w.id, head: R.n });
     R.dirty = true;
-    if (w.owes) { // the newest copy came from a player
+    if (w.owes) { // the newest copy came from a player. Everybody needs it, also whoever looks elsewhere just now: for them the log ends here
       w.owes = false;
       R.log = [];
-      Object.assign(R.rec, { at: R.n, head: R.n });
+      R.rec.at = R.rec.head = ++R.n;
       enter(R, w, false, []);
+      for (const o of here(R)) if (o !== w) enter(R, o, true, []);
       who(R);
     }
     if (R.waiting.length) serve(R);
@@ -321,6 +392,8 @@ export async function start({ port = Number(process.env.PORT) || 8792, root = pa
     // Render stands behind Cloudflare, which writes the visitor's address itself. The other header can be made up.
     w.ip = String(q.headers['cf-connecting-ip'] || q.headers['x-forwarded-for'] || q.socket.remoteAddress || '').split(',')[0].trim();
     w.alive = true;
+    w.least = 0;
+    w.later = [];
     w.count = 0;
     w.t0 = Date.now();
     setTimeout(() => { if (!w.room) w.terminate(); }, 30000).unref(); // no idle strangers
@@ -336,7 +409,11 @@ export async function start({ port = Number(process.env.PORT) || 8792, root = pa
       let m;
       try { m = JSON.parse(data); } catch { return; }
       if (!m || typeof m !== 'object' || !Object.hasOwn(SAY, m.t)) return;
-      if (w.away && w.ready && !['back', 'bye', 'snap'].includes(m.t)) { send(w, { t: 'wake' }); return; }
+      if (w.away && w.ready && !['back', 'bye', 'snap'].includes(m.t)) {
+        if (m.t === 'act') later(w, m);
+        send(w, { t: 'wake' });
+        return;
+      }
       SAY[m.t](w, m);
     });
   });
@@ -382,6 +459,16 @@ export async function start({ port = Number(process.env.PORT) || 8792, root = pa
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const tidy = (s) => String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
 const name = (s) => String(s ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 16) || 'Guest';
+/** The name of a device: random letters, made up by the game. */
+const hand = (s) => typeof s === 'string' && /^[A-Z0-9]{4,16}$/.test(s) ? s : '';
+/** How many actions of each device a copy of a park holds: { device: number }. Null when that is not said. */
+function counts(o) {
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
+  const l = Object.entries(o).filter(([k, v]) => hand(k) && Number.isInteger(v) && v > 0);
+  return l.length > HANDS ? null : Object.fromEntries(l);
+}
+/** Whether one copy holds everything that another does. */
+const holds = (a, b) => Object.entries(b).every(([k, v]) => (a[k] ?? 0) >= v);
 const whole = (v, most) => Math.max(0, Math.min(most, Math.round(Number(v) || 0)));
 const about = (o) => ({ title: String(o?.title ?? '').replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 30), rank: whole(o?.rank, 20), parks: whole(o?.parks, 20), guests: whole(o?.guests, 9999), free: !!o?.free });
 

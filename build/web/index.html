@@ -30,10 +30,11 @@ canvas{display:block;outline:none;image-rendering:pixelated;touch-action:none}
 #stop::backdrop{background:rgba(35,33,68,.7)}
 #stop b{font-size:20px;line-height:1.3}
 #stop p{margin:12px 0}
-#stop button{display:block;width:100%;min-height:48px;margin-top:12px;border:4px solid #fff6e2;background:none;color:inherit;font:inherit;cursor:pointer}
+#stop button,#load button{display:block;width:100%;min-height:48px;margin-top:12px;border:4px solid #fff6e2;background:none;color:inherit;font:inherit;cursor:pointer}
+#load button{max-width:208px;margin-top:0;background:#2f7a3c}
 #stop b~button{background:#2f7a3c}
 #stop button~button{background:none}
-#stop button:focus-visible{outline:4px solid #f2bc52;outline-offset:2px}
+#stop button:focus-visible,#load button:focus-visible{outline:4px solid #f2bc52;outline-offset:2px}
 </style>
 <link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
 <link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
@@ -45,13 +46,62 @@ canvas{display:block;outline:none;image-rendering:pixelated;touch-action:none}
 <div id="load"><img src="index.icon.png" alt=""><div id="bar"><i></i></div><div id="msg" role="status">Laying the track...</div></div>
 <script src="index.js"></script>
 <script>
-const CONF = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":3582676,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4}, THREADS = false;
+const CONF = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":4453856,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4}, THREADS = false;
 const el = (i) => document.getElementById(i), bar = document.querySelector('#bar i'), say = (t) => { const m = el('msg'); if (m) m.textContent = t; };
 addEventListener('contextmenu', (e) => e.preventDefault());
 for (const n of ['touchmove', 'gesturestart']) document.addEventListener(n, (e) => e.preventDefault(), { passive: false });
+// A touch that the phone breaks off, for a swipe home or a call, is no tap. The engine passes it on like any other end, so the game looks here.
+addEventListener('touchcancel', () => { window.cwOff = true; }, true); // before the engine hears of it
+addEventListener('touchcancel', () => { window.cwOff = false; });      // and after
 
 // How far the notch and the home bar reach in: left, top, right, bottom, in pixels of the canvas.
 window.cwSafe = () => { const c = getComputedStyle(el('edge')), d = devicePixelRatio || 1; return ['Left', 'Top', 'Right', 'Bottom'].map((k) => (parseFloat(c['padding' + k]) || 0) * d).join(','); };
+// The last moment of a page: the game leaves the park here, because there is no time to finish its files. Every park has a place of its own, for a page from before the update deletes the files
+// of all parks that it does not know. See Save.leave().
+const shelf = () => Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)).filter((k) => k.startsWith('cwLast '));
+window.cwKeep = (id, t) => {
+  try {
+    const all = shelf();
+    if (!t) return localStorage.removeItem('cwLast ' + id);
+    if (all.reduce((n, k) => n + localStorage.getItem(k).length, t.length) > 3e6) all.forEach((k) => localStorage.removeItem(k)); // the room is small. The park that is played matters most
+    localStorage.setItem('cwLast ' + id, t);
+  } catch {}
+};
+window.cwKept = () => { try { return JSON.stringify(shelf().map((k) => localStorage.getItem(k))); } catch { return '[]'; } };
+// One tab at a time. Each has all files of the game in its memory and writes every one of them away, so two would wipe out each other's parks. The tab opened last plays, and any other makes
+// room: it saves once more, loads its page again and only offers to go on. A tab that sleeps hears of it when it wakes up, with an old park in its hands. So whoever writes asks cwMine() first:
+// Game.save(), and the engine itself (tools/tune.mjs). tests/page.test.mjs tries all this.
+const me = Math.random().toString(36).slice(2) + ' ', tab = () => { try { return localStorage.getItem('cwTab') || ''; } catch { return ''; } };
+let here = false, last = false; // this tab has the game, and it may save once more although another has taken over
+window.cwMine = () => last || !tab() || tab().startsWith(me);
+const take = () => {
+  here = true;
+  try { localStorage.setItem('cwTab', me + Date.now()); } catch { try { localStorage.removeItem('cwTab'); } catch {} } // no room for it: then nobody has it
+};
+const room = () => {
+  if (!here || window.cwMine()) return;
+  here = false;
+  last = !document.hidden && Math.abs(Date.now() - tab().split(' ')[1]) < 3000; // in play until this moment. A hidden tab has saved already, and the other may be further on by now
+  if (last) window.cwHidden?.(true);
+  last = false;
+  wait('1');
+};
+const wait = (why) => {
+  try { sessionStorage.setItem('cwAway', why); } catch { stopped('Open in another tab', 'Coaster World goes on there.'); return; }
+  location.reload();
+};
+// A page that was opened before there was all this does not make room, and does not say that it is there. The engine tells when somebody else has written its files (tools/tune.mjs). Then this tab writes
+// no more, leaves its park in the small store above and waits. The next start keeps both versions, see Save.pick_up().
+window.cwOther = () => {
+  if (!here) return;
+  here = false;
+  window.cwHidden?.(true);
+  wait('old');
+};
+addEventListener('storage', (e) => { if (e.key === 'cwTab') room(); });
+for (const n of ['pageshow', 'focus']) addEventListener(n, room);
+for (const n of ['visibilitychange', 'resume']) document.addEventListener(n, room);
+
 // Copies some words. Pages without https have no clipboard, so there the old way is tried, and at last the words are shown.
 window.cwCopy = (t) => {
 	const old = () => {
@@ -76,7 +126,7 @@ if (matchMedia('(pointer:coarse)').matches) addEventListener('touchend', () => {
   try { const p = (r.requestFullscreen || r.webkitRequestFullscreen).call(r, { navigationUI: 'hide' }); if (p && p.catch) p.catch(() => {}); } catch {}
 }, { once: true });
 
-// When the game breaks down, or the device takes its picture away: say so, and show the way back. Parks are saved every half minute and whenever somebody leaves the page.
+// When the game breaks down, or the device takes its picture away: say so, and show the way back. Parks are saved seconds after every change and whenever somebody leaves the page.
 // The site's log gets one line about what broke, see "When a game stops" in ONLINE.md.
 let over = false;
 const stopped = (title, words, e) => {
@@ -100,7 +150,7 @@ let frames = 0; // an error in the page's half of the engine may stop the game o
 const draw = requestAnimationFrame.bind(window);
 window.requestAnimationFrame = (f) => draw((t) => { frames++; f(t); });
 const broken = (e) => {
-  const end = () => stopped('Sorry, the game stopped', 'Everything up to about half a minute ago is saved.', e);
+  const end = () => stopped('Sorry, the game stopped', 'Everything but the last few seconds is saved.', e);
   if (e instanceof WebAssembly.RuntimeError) { end(); return; }
   if (!/wasm|call stack|too much recursion/i.test(`${e?.message} ${e?.stack}`)) return;
   const was = frames;
@@ -126,29 +176,69 @@ if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { const o = new URLSea
 // For every kind of paint the engine first prepares four versions that know lamps, spotlights and light areas. This game has none of those and never draws with them,
 // but on Windows a browser works up to four seconds on each: half a minute before a first visitor sees anything. So they get an empty program instead.
 if (window.WebGL2RenderingContext) {
-  const P = WebGL2RenderingContext.prototype, give = P.shaderSource;
+  const P = WebGL2RenderingContext.prototype, give = P.shaderSource, make = P.createShader, kinds = new WeakMap(); // asking the browser for the kind would wait for the graphics chip
+  P.createShader = function (kind) { const s = make.call(this, kind); if (s) kinds.set(s, kind); return s; };
   P.shaderSource = function (s, t) {
     if (/^#version 300 es\s+#define DISABLE_REFLECTION_PROBE\s+#define USE_RADIANCE_MAP\s+#define BASE_PASS\s+#define APPLY_TONEMAPPING\s/.test(t)) {
-      t = '#version 300 es\n' + (this.getShaderParameter(s, this.SHADER_TYPE) === this.VERTEX_SHADER ? 'void main(){gl_Position=vec4(0.);}' : 'precision lowp float;out vec4 c;void main(){c=vec4(0.);}');
+      t = '#version 300 es\n' + (kinds.get(s) === this.VERTEX_SHADER ? 'void main(){gl_Position=vec4(0.);}' : 'precision lowp float;out vec4 c;void main(){c=vec4(0.);}');
     }
     give.call(this, s, t);
   };
+  // Before every picture the engine asks whether one of its frame buffers is still whole, and the game stands still until the graphics chip has caught up and answers. The
+  // answer can only change when a picture or a buffer is made, attached or thrown away. Until then it is remembered.
+  const bind = P.bindFramebuffer, ask = P.checkFramebufferStatus; let whole = new WeakSet();
+  P.bindFramebuffer = function (t, f) { if (t !== this.READ_FRAMEBUFFER) this.cwNow = f; bind.call(this, t, f); };
+  P.checkFramebufferStatus = function (t) {
+    const f = t === this.READ_FRAMEBUFFER ? null : this.cwNow;
+    if (f && whole.has(f)) return this.FRAMEBUFFER_COMPLETE;
+    const a = ask.call(this, t);
+    if (f && a === this.FRAMEBUFFER_COMPLETE) whole.add(f);
+    return a;
+  };
+  for (const k of ['framebufferTexture2D', 'framebufferTextureLayer', 'framebufferRenderbuffer', 'texImage2D', 'texImage3D', 'texStorage2D', 'texStorage3D', 'compressedTexImage2D', 'compressedTexImage3D',
+    'copyTexImage2D', 'renderbufferStorage', 'renderbufferStorageMultisample', 'deleteTexture', 'deleteRenderbuffer', 'deleteFramebuffer']) {
+    const f = P[k];
+    P[k] = function (...a) { whole = new WeakSet(); return f.apply(this, a); };
+  }
 }
-// The engine also asks for https. Only one sound feature needs it, and tools/build.mjs teaches the engine to do without, so a phone on the same Wi-Fi can play over plain http.
+// The engine also asks for https. Only one sound feature needs it, and tools/tune.mjs teaches the engine to do without, so a phone on the same Wi-Fi can play over plain http.
 const lost = Engine.getMissingFeatures({ threads: THREADS }).filter((t) => !t.startsWith('Secure Context'));
+const start = () => {
+  take();
+  // A browser that runs short of room may clear away what sites have kept, and parks with it. A site that has asked is spared. Firefox passes the question on, so it waits until there is a park.
+  if (window.cwKept() !== '{}') navigator.storage?.persisted?.().then((yes) => yes || navigator.storage.persist()).catch(() => {});
+  new Engine(CONF).startGame({
+    onProgress(a, b) {
+      bar.style.width = (b > 0 ? Math.min(100, a / b * 100) : Math.min(90, a / 3e5)) + '%';
+      if (b > 0 && a >= b) say('Opening the gates...');
+    },
+  }).then(() => { // the browser may still be learning how things are painted, see tools/gl.js. Until it knows, they are missing
+    const from = frames, end = Date.now() + 9000, look = setInterval(() => {
+      if (!document.hidden && Date.now() < end && (frames < from + 3 || window.cwLearning?.())) return;
+      clearInterval(look);
+      el('load')?.remove();
+      el('canvas').focus();
+    }, 50);
+  }, (e) => {
+    bar.parentNode.hidden = true;
+    say('The game could not start. Reload the page to try again.');
+    console.error(e);
+  });
+};
+let away; try { away = sessionStorage.getItem('cwAway'); sessionStorage.removeItem('cwAway'); } catch {} // set by room()
 if (lost.length) {
   bar.parentNode.hidden = true;
   say('This browser is missing something the game needs: ' + lost.join(', ') + '. Try an up-to-date Chrome, Edge, Firefox or Safari.');
-} else new Engine(CONF).startGame({
-  onProgress(a, b) {
-    bar.style.width = (b > 0 ? Math.min(100, a / b * 100) : Math.min(90, a / 3e5)) + '%';
-    if (b > 0 && a >= b) say('Opening the gates...');
-  },
-}).then(() => { el('load').remove(); el('canvas').focus(); }, (e) => {
+} else if (away) {
+  const b = document.createElement('button');
+  b.textContent = 'Play here';
+  b.onclick = () => { b.remove(); bar.parentNode.hidden = false; say('Laying the track...'); start(); };
   bar.parentNode.hidden = true;
-  say('The game could not start. Reload the page to try again.');
-  console.error(e);
-});
+  say(away === 'old' ? 'Another tab still has the game from before the update, and saves over this one. Close that tab, then go on here. Nothing you have built is lost.'
+    : 'Coaster World is open in another tab. Only one can play at a time, so that nothing you build gets lost.');
+  el('load').append(b);
+} else if (document.prerendering) document.addEventListener('prerenderingchange', start, { once: true }); // the browser only guesses that somebody will come
+else start();
 </script>
 </body>
 </html>

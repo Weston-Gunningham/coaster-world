@@ -26,6 +26,7 @@ func stop() -> void:
 	RenderingServer.global_shader_parameter_set("grid", 0.0)
 	g.hud.floats.notes = []
 	g.world.mark([])
+func _dig(k: String) -> void: g.hud.open(func() -> Page: return Earth.Shapes.new(k))
 func _mode(m: String) -> void:
 	mode = m
 	grabs = m != "buy"
@@ -147,7 +148,10 @@ func bar() -> Control:
 	var v := UI.col(3)
 	var tabs := UI.row(2)
 	tabs.alignment = BoxContainer.ALIGNMENT_CENTER
-	for q in [["buy", "Buy land"], ["shape", "Shape"], ["soil", "Paint"], ["water", "Water"]]: tabs.add_child(UI.button(q[1], "gold" if mode == q[0] else "paper", _mode.bind(q[0]), "", "text"))
+	if g.park.land.recipe == Land.FLAT_LAND: # lakes and hills are building projects here
+		for q in [["buy", "Buy land"], ["lake", "Lake"], ["hill", "Hill"], ["soil", "Paint"]]: tabs.add_child(UI.button(q[1], "gold" if mode == q[0] else "paper", _mode.bind(q[0]) if q[0] in ["buy", "soil"] else _dig.bind(q[0]), "", "text"))
+	else:
+		for q in [["buy", "Buy land"], ["shape", "Shape"], ["soil", "Paint"], ["water", "Water"]]: tabs.add_child(UI.button(q[1], "gold" if mode == q[0] else "paper", _mode.bind(q[0]), "", "text"))
 	v.add_child(tabs)
 	var h := UI.row(3)
 	h.alignment = BoxContainer.ALIGNMENT_CENTER

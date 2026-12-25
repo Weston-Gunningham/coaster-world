@@ -4,7 +4,6 @@ extends Tool
 
 const HOW := [["Follow land", "The path follows the ground."], ["Bridge", "Stays at the height where you start."], ["Up", "Climbs one step on every tile."], ["Down", "Goes down one step on every tile."]]
 var style := 0
-var queue := false
 var how := 0
 var rub := false
 var _from := Vector2i(-1, -1)
@@ -37,7 +36,7 @@ func hover(p: Vector2) -> void:
 	if s.x < 0:
 		g.world.mark([])
 		return
-	var no := g.park.can_path(s, 255) if not rub else ("" if g.park.net.has(s) else "x")
+	var no := g.park.may_path(s, 255) if not rub else ("" if g.park.net.has(s) else "x")
 	g.world.mark([[s.x, s.y, s.z, Color("#e2574f") if no != "" or rub else Color("#6cd46c")]])
 func press(p: Vector2) -> void:
 	var s := _spot(p)
@@ -60,9 +59,12 @@ func drag(p: Vector2) -> void:
 	if absi(t.x - _from.x) + absi(t.y - _from.y) > 120: return
 	_to = t
 	_lay()
+func let_go(p: Vector2) -> void: # then nothing is laid
+	_cells = []
+	release(p, false)
 func release(_p: Vector2, _tapped: bool) -> void:
 	if not rub and _from.x >= 0 and not _cells.is_empty():
-		if g.act({ a = "path", c = _cells, s = style, q = queue, up = how != 0 }) and g.sound: g.sound.play("path")
+		if g.act({ a = "path", c = _cells, s = style, k = 1, up = how != 0 }) and g.sound: g.sound.play("path")
 	_from = Vector2i(-1, -1)
 	_cells = []
 	_bad = ""
@@ -72,24 +74,29 @@ func _rub(p: Vector2) -> void:
 	var q := g.world.pick(p)
 	if not q.has("path"): return
 	var c := g.park.net.cell[q.path]
-	if g.act({ a = "unpath", x = c.x, y = c.y, z = c.z }) and g.sound: g.sound.play("unpiece")
+	if g.act({ a = "unpath", x = c.x, y = c.y, z = c.z, t = 1 }) and g.sound: g.sound.play("unpiece")
 func _lay() -> void:
 	var fixed: int = [-1, _lv, _lv + 90, 0][how]
 	_cells = Planner.slopes(g.park, Planner.corner(_from, _to), _lv, fixed)
 	var marks := []
 	_bad = ""
 	for i in range(0, _cells.size(), 4):
-		var no := g.park.can_path(Vector3i(_cells[i], _cells[i + 1], _cells[i + 2]), _cells[i + 3])
+		var p := Vector3i(_cells[i], _cells[i + 1], _cells[i + 2])
+		var no := g.park.may_path(p, _cells[i + 3])
+		var old: int = g.park.net.at.get(p, -1)
+		if no == "" and old >= 0 and g.park.net.queue[old] == 1: # a path goes up to a queue line, never through it
+			var whose := g.park.line_owner(old)
+			if whose: no = "The queue line of %s is in the way." % whose.title
 		if no != "": _bad = no
-		marks.append([_cells[i], _cells[i + 1], _cells[i + 2], Color("#e2574f") if no != "" else (Color("#6fb4f0") if queue else Color("#6cd46c"))])
+		marks.append([p.x, p.y, p.z, Color("#e2574f") if no != "" else Color("#6cd46c")])
 	g.world.mark(marks)
 	_say()
 func _say() -> void:
 	if _note == null or not is_instance_valid(_note): return
 	var n := _cells.size() / 4
-	var each: float = Catalog.QUEUE.cost if queue else Catalog.PATHS[PathNet.STYLES[style]].cost
+	var each: float = Catalog.PATHS[PathNet.STYLES[style]].cost
 	_cost.text = "Free" if g.co.free else (UiText.money(each * n) if n > 0 else UiText.money(each) + " a tile")
-	_note.text = _bad if _bad != "" else ("Drag over paths to take them away." if rub else ("Queue lines: start at the teal door and draw away from the ride." if queue else HOW[how][1]))
+	_note.text = _bad if _bad != "" else ("Drag over paths to take them away. A queue line ends where you take a piece out." if rub else HOW[how][1])
 	_note.add_theme_color_override("font_color", UI.RED if _bad != "" else UI.SOFT)
 
 func bar() -> Control:
@@ -104,15 +111,11 @@ func bar() -> Control:
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
 	for i in PathNet.STYLES.size():
 		if i == 5 and not g.co.known("t_candy"): continue
-		h.add_child(_swatch("path_" + str(PathNet.STYLES[i]), not queue and not rub and style == i, func() -> void:
+		h.add_child(_swatch("path_" + str(PathNet.STYLES[i]), not rub and style == i, func() -> void:
 			style = i
-			queue = false
 			rub = false
 			g.hud.tool_bar()))
-	h.add_child(_swatch("path_queue", queue and not rub, func() -> void:
-		queue = true
-		rub = false
-		g.hud.tool_bar(), "Queue"))
+	h.add_child(_swatch("path_queue", false, func() -> void: g.take_tool(func() -> Tool: return QueueTool.new()), "Queue lines"))
 	v.add_child(h)
 	var b := UI.row(2)
 	b.alignment = BoxContainer.ALIGNMENT_CENTER

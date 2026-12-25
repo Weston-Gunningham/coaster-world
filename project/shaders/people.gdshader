@@ -18,7 +18,6 @@ uniform float now;
 uniform float ppu = 22.6;      // small pixels in one world unit
 uniform vec3 sunlight = vec3(0.9, 0.85, 0.75);
 uniform float rain = 0.0;
-uniform bool ride_view = false;
 uniform vec2 screen_px;
 varying vec2 at;
 varying flat ivec4 what;       // frame, facing, clothes, things
@@ -57,16 +56,10 @@ void vertex() {
 	if (row == 0) { lo.x -= 1.0; hi.x += 1.0; }
 	at = mix(lo, hi, VERTEX.xy);
 	vec3 p = start + go * k;
-	if (ride_view) {
-		vec4 v = VIEW_MATRIX * vec4(p, 1.0);
-		v.xy += vec2(at.x, max(at.y, -1.0)) / ppu;
-		POSITION = PROJECTION_MATRIX * v;
-	} else {
-		vec4 feet = PROJECTION_MATRIX * (VIEW_MATRIX * vec4(p, 1.0));
-		vec2 s = floor((feet.xy * 0.5 + 0.5) * screen_px + 0.5) + at * vec2(1.0, sign(PROJECTION_MATRIX[1][1])); // some renderers keep the picture upside down
-		vec4 deep = PROJECTION_MATRIX * (VIEW_MATRIX * vec4(p + vec3(0.0, max(at.y, 0.0) / ppu * 1.1547, 0.0) + back * 0.13, 1.0));
-		POSITION = vec4(s / screen_px * 2.0 - 1.0, deep.z, 1.0);
-	}
+	vec4 feet = PROJECTION_MATRIX * (VIEW_MATRIX * vec4(p, 1.0));
+	vec2 s = floor((feet.xy * 0.5 + 0.5) * screen_px + 0.5) + at * vec2(1.0, sign(PROJECTION_MATRIX[1][1])); // some renderers keep the picture upside down
+	vec4 deep = PROJECTION_MATRIX * (VIEW_MATRIX * vec4(p + vec3(0.0, max(at.y, 0.0) / ppu * 1.1547, 0.0) + back * 0.13, 1.0));
+	POSITION = vec4(s / screen_px * 2.0 - 1.0, deep.z, 1.0);
 }
 
 void fragment() {
@@ -97,7 +90,7 @@ void fragment() {
 	}
 	if (c.a < 0.5) {
 		vec2 g = vec2(at.x - ppu * 0.07, at.y - 0.4) / vec2(ppu * 0.20, ppu * 0.10);
-		if (dot(g, g) > 1.0 || ride_view) discard;
+		if (dot(g, g) > 1.0) discard;
 		ALBEDO = vec3(0.012, 0.018, 0.045);
 		ALPHA = 0.46;
 	} else {

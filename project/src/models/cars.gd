@@ -7,7 +7,7 @@ const INK := "#2b2b44"; const CREAM := "#fff6e2"; const GOLD := "#f2bc52"; const
 static var _cache := {}
 
 static func make(car: String, c: Array[Color]) -> Dictionary:
-	var key := car + str(c)
+	var key := car + str(c) + Kit.tag()
 	if _cache.has(key): return _cache[key]
 	var a := Kit.new(); var b := Kit.new(); var o := { lead = a, rest = b, seats = [], spin = false, size = 0.5 }; var m := c[2]
 	match car:
@@ -60,6 +60,9 @@ static func make(car: String, c: Array[Color]) -> Dictionary:
 		"kart":
 			a.paint(m).box(Vector3(0, 0.02, 0), Vector3(0.44, 0.06, 0.16)).box(Vector3(0.20, 0.02, 0), Vector3(0.10, 0.07, 0.28)).box(Vector3(-0.16, 0.05, 0), Vector3(0.05, 0.15, 0.17)); a.paint(CREAM).box(Vector3(0.10, 0.08, 0), Vector3(0.10, 0.02, 0.12)); a.paint(INK); for q in [[0.15, 0.15], [0.15, -0.15], [-0.15, 0.16], [-0.15, -0.16]]: a.push(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(q[0], 0.035, q[1] - 0.03))); a.cyl(Vector3.ZERO, 0.06, 0.06, 0.06, 7); a.push(Transform3D(Basis(Vector3.RIGHT, PI), Vector3.ZERO)); a.ring(Vector3.ZERO, 0.0, 0.06, 7); a.pop(2)
 			a.paint(INK).beam(Vector3(0.08, 0.10, 0), Vector3(0.03, 0.17, 0), 0.012, 3).box(Vector3(-0.22, 0.05, 0), Vector3(0.08, 0.09, 0.12)); b.add(a); o.size = 0.5; o.seats = [_s(-0.06, 0.07, 0.0)]
+	if Kit.fine: # somebody sits in it
+		var x := Kit.new(); var y := Kit.new()
+		if Coaches.build(car, c, x, y): a = x; b = y
 	o.lead = a.mesh(); o.rest = b.mesh(); _cache[key] = o; return o
 
 const LEAF := "#6cac4c"

@@ -23,7 +23,7 @@ var stations := 3
 var name_ := ""
 var _bits := {}                # number -> [key, node]
 var _arrow := MeshInstance3D.new()
-var _ghost := ShaderMaterial.new()
+var _ghost := plan_paint()
 var _show_: RideView = null    # the finished ride with its test train
 var _root := Node3D.new()
 var _why := ""
@@ -34,6 +34,12 @@ var _cells: Array = []
 var _job: Planner.WayHome = null   # looking for the way home, a little every frame
 var _before := PackedStringArray() # the track as it was before "Finish it for me": undo brings it back
 var _walled := false           # finished, but guests cannot reach the doors
+var _sided := false            # the player has picked the side of the doors
+var _steps: Planner.Steps = null    # how far it is to a path from around here
+var _steps_v := -1
+var _mine := false             # somebody has worked on it, and it is neither built nor kept as a blueprint. See remember()
+var _was := {}                 # what remember() kept, when this goes on from there
+var _kept := false             # what is kept is this track, and not an older one that this one has not replaced yet
 
 func _init(k: String, from := {}) -> void:
 	key = k
@@ -44,13 +50,21 @@ func _init(k: String, from := {}) -> void:
 	chain = not def.has("power") and not def.has("boost")
 	name_ = def.name
 	if from.has("list"):
-		list = Track.words(from.list)
+		for w in Track.words(from.list):
+			if Track.piece(w).is_empty(): break
+			list.append(w)
+		for i in mini(cols.size(), from.get("cols", []).size()): cols[i] = Color(str(from.cols[i]))
+		if from.has("s"):
+			_was = from
+			chain = from.chain
+			bank = from.bank
+			left = from.left
 		stations = 0
 		while stations < list.size() and list[stations] == "stn": stations += 1
 		flip = from.get("flip", false)
+		_sided = from.get("side", false)
 		name_ = from.get("name", name_)
 	else: for i in stations: list.append("stn")
-	_ghost.shader = load("res://shaders/ghost.gdshader")
 
 func begun() -> void:
 	g.world.holder.add_child(_root)
@@ -61,38 +75,80 @@ func begun() -> void:
 	_arrow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_root.add_child(_arrow)
 	RenderingServer.global_shader_parameter_set("grid", 1.0)
+	_mine = not _was.is_empty()
+	_kept = _mine
+	if _mine and _put_back(): return
 	# a first guess for the station: beside a path near the middle of the screen
 	var m := middle_tile()
 	if m.x < 0: m = Vector2i(int(g.view.focus.x), int(g.view.focus.z))
 	head = Track.Head.on(m, g.park.land.height(m.x, m.y) * 2 + _deck(), 1)
 	if list.size() > stations: # changing a saved design: put it where it fits
-		var f := find_room(key, list, flip)
+		line = Track.line(head, list)
+		var f := find_room(key, list, flip) if closed() else {}
 		if not f.is_empty():
 			head = Track.Head.new(int(f.s[0]), int(f.s[1]), int(f.s[2]), int(f.s[3]))
 			flip = f.flip
 		if g.phone: (func() -> void: show_whole(head.spot(), line.pos)).call_deferred()
 	else:
 		var best := INF
+		var side := false
 		for j in range(-7, 8):
 			for i in range(-7, 8):
 				var t := m + Vector2i(i, j)
 				var d := float(i * i + j * j)
 				if d >= best: continue
-				for w in 4:
-					var h := Track.Head.on(t, g.park.land.height(clampi(t.x, 0, Land.N - 1), clampi(t.y, 0, Land.N - 1)) * 2 + _deck(), w)
-					if _site(h) != "": continue
-					var worth := d + (27 - _free_ends(h)) * 5.0
+				for w in 8:
+					var h := Track.Head.on(t, g.park.land.height(clampi(t.x, 0, Land.N - 1), clampi(t.y, 0, Land.N - 1)) * 2 + _deck(), w % 4)
+					flip = w > 3
+					var worth := d + (_ways(h, flip) - LINE) * 4.0
+					if worth >= best or _site(h) != "": continue
+					worth += (27 - _free_ends(h)) * 5.0
 					if worth >= best: continue
 					best = worth
 					head = h
+					side = flip
+		flip = side
 	_changed()
 func stop() -> void:
+	remember(false)
+	if _mine: g.save_soon(1.5)
 	step_up()
 	_root.queue_free()
 	g.world.mark([])
 	RenderingServer.global_shader_parameter_set("grid", 0.0)
 	RenderingServer.global_shader_parameter_set("xray", 0.0)
 func _deck() -> int: return 7 if def.has("under") else 2
+## A track that is not built yet must not be lost, whatever closes the designer: a finger beside Undo, another player, a phone that forgets the page. Open: it was still in hand.
+func remember(open: bool) -> void:
+	if not _mine: return
+	if list.size() <= stations:
+		if _kept: g.drafts.erase(key)
+		return
+	_kept = true
+	g.drafts[key] = { list = " ".join(list), n = list.size(), s = [head.x2, head.z2, head.y, head.way], flip = flip, side = _sided, name = name_, cols = _html(), chain = chain, bank = bank, left = left, here = g.co.here, open = open }
+func _forget() -> void: # it is built, or a blueprint now
+	_mine = false
+	if _kept: g.drafts.erase(key)
+	_kept = false
+	g.save_soon(1.5)
+## Back to where it was. False when something else stands there now, or in another park: then it has to be put down again.
+func _put_back() -> bool:
+	if str(_was.here) != g.co.here: return false
+	head = Track.Head.new(int(_was.s[0]), int(_was.s[1]), int(_was.s[2]), int(_was.s[3]))
+	head = Track.Head.on(head.tile(), g.park.land.height(head.tile().x, head.tile().y) * 2 + _deck(), head.way) # the ground may lie lower now
+	line = Track.line(head, list)
+	_cells = Track.cells(line, list, def.has("under"))
+	if _spot() != "": return false
+	placing = false
+	_changed()
+	if closed(): _finished()
+	else: _follow.call_deferred()
+	return true
+func leave_button() -> Button: return UI.button("✕", "paper", _leave)
+func _leave() -> void:
+	g.drop_tool()
+	if _mine and g.drafts.has(key): g.kept(key)
+func _html() -> Array: return cols.map(func(c: Color) -> String: return c.to_html(false))
 func end() -> Track.Head: return line.heads[-1] if line.has("heads") else head
 func closed() -> bool: return line.get("closed", false)
 
@@ -111,22 +167,46 @@ func _site(h: Track.Head) -> String: # may a station stand here?
 		var c := g.park.clash(p.x, p.y, z * 2, z * 2 + 6)
 		if c != 0 and c != -2: return "The platform needs one clear row beside the station."
 		if absi(g.park.land.height(p.x, p.y) - z) > 4: return "The ground is too steep for a platform here."
+	var r := Ride.new().setup(key)
+	r.lay(h, words, flip)
+	no = g.park.on_a_line(r)
+	if no != "": return no
 	for e: int in [-1, stations]: # a train has to get out, and home again
 		var p := h.tile() + Vector2i(Land.DX[h.way], Land.DY[h.way]) * e
 		if g.park.ours(p.x, p.y) != "": return "Leave a tile free at both ends of the station."
-		var c := g.park.clash(p.x, p.y, h.y - 2, h.y + 4)
-		if c != 0 and c != -2: return "Leave a tile free at both ends of the station."
+		if _barred(p, h.y): return "Leave a tile free at both ends of the station."
 	return ""
+func _barred(p: Vector2i, y: int) -> bool: # is something in the way of a train here? Some hang below the track
+	var c := g.park.clash(p.x, p.y, y - (5 if def.has("under") else 2), y + (1 if def.has("under") else 4))
+	return c != 0 and c != -2
 func _free_ends(h: Track.Head) -> int: # how open the ground is in front of the station and behind it
 	var n := 0
 	for e: int in [-5, -4, -3, -2, stations + 1, stations + 2, stations + 3, stations + 4, stations + 5]:
 		for s: int in [-1, 0, 1]:
 			var p := h.tile() + Vector2i(Land.DX[h.way], Land.DY[h.way]) * e + Vector2i(Land.DX[(h.way + 1) % 4], Land.DY[(h.way + 1) % 4]) * s
-			if g.park.ours(p.x, p.y) == "" and g.park.clash(p.x, p.y, h.y - 2, h.y + 4) in [0, -2]: n += 1
+			if g.park.ours(p.x, p.y) == "" and not _barred(p, h.y): n += 1
 	return n
+const LINE := 6.0              # pieces that a queue line needs anyway
+## How much path its doors would need there at the very least.
+func _ways(h: Track.Head, side: bool) -> float:
+	var t := h.tile()
+	if _steps == null or _steps_v != g.park.net.version or maxi(absi(t.x - _steps.x0 - _steps.w / 2), absi(t.y - _steps.y0 - _steps.w / 2)) > 14:
+		_steps = Planner.Steps.new(g.park, t, 24)
+		_steps_v = g.park.net.version
+	var q := (h.way + (3 if side else 1)) % 4
+	var a := t + Vector2i(Land.DX[q], Land.DY[q]) * 2
+	var b := a + Vector2i(Land.DX[h.way], Land.DY[h.way]) * (stations - 1)
+	return maxf(LINE, _steps.least(a.x, a.y)) + _steps.least(b.x, b.y)
+## Until the player picks a side, the doors are where it is not so far to a path.
+func _face() -> void:
+	if _sided: return
+	var now := _ways(head, flip) + (50.0 if _site(head) != "" else 0.0)
+	flip = not flip
+	if _ways(head, flip) + (50.0 if _site(head) != "" else 0.0) > now - 1.5: flip = not flip
 func _to(t: Vector2i) -> void:
 	if t.x < 0 or (head and t == head.tile()): return
 	head = Track.Head.on(t, g.park.land.height(t.x, t.y) * 2 + _deck(), head.way)
+	_face()
 	_changed()
 func hover(p: Vector2) -> void: if placing: _to(tile_at(p))
 func press(p: Vector2) -> void:
@@ -141,10 +221,13 @@ func release(p: Vector2, tapped: bool) -> void:
 func turn() -> void:
 	if not placing: return
 	head = Track.Head.on(head.tile(), head.y, (head.way + 1) % 4)
+	_face()
 	_changed()
 func _spot() -> String: # may it stand here, as far as it is built?
 	var no := _site(head)
-	return no if no != "" or not closed() else str(g.park.can_track(key, head, list, flip).why)
+	if no != "": return no
+	if closed(): return str(g.park.may_track(key, head, list, flip).why)
+	return g.park.track_blocked(_cells) if list.size() > stations else ""
 func settle() -> void:
 	var no := _spot()
 	if no != "":
@@ -165,6 +248,8 @@ func add(w: String) -> void:
 		g.no(no)
 		return
 	list.append(w)
+	_mine = true
+	g.save_soon()
 	_before = PackedStringArray()
 	if g.sound: g.sound.play("piece")
 	var p := Track.piece(w)
@@ -178,6 +263,8 @@ func slope(to: int) -> void:
 	var next := s + signi(to - s)
 	var w: String = Track.STEPS["%d>%d" % [s, next]]
 	add(w + ("+" if chain and (next > 0 or s > 0) else ""))
+## One step steeper or flatter. Nothing is steeper than straight up.
+static func next_slope(from: int, by: int, steep: int) -> int: var most := mini(steep + 1, 3); return clampi(from + by, -most, most)
 func bend(w: String) -> void:
 	var s := end().slope
 	if w == "st":
@@ -196,6 +283,8 @@ func undo() -> void:
 		g.hud.tool_bar()
 		return
 	if _show_: _drop_show()
+	_mine = true
+	g.save_soon()
 	if not _before.is_empty(): # everything the wand did, at once
 		if g.sound: g.sound.play("unpiece")
 		list = _before
@@ -231,14 +320,16 @@ func _home() -> void: # the looking is done
 		return
 	_before = list
 	list = j.list
+	_mine = true
+	g.save_soon()
 	if j.back > 0: g.hud.toast("Your last piece had to go to make it fit." if j.back == 1 else "Your last %d pieces had to go to make it fit." % j.back, "i_idea")
 	if j.flip != flip: _other_side()
 	if g.sound: g.sound.play("wand")
 	_changed()
 	if closed(): _finished()
-func _other_side() -> void:
+func _other_side(why := "The doors are on the other side now, so that guests can get in.") -> void:
 	flip = not flip
-	g.hud.toast("The doors are on the other side now, so that guests can get in.", "i_idea")
+	g.hud.toast(why, "i_idea")
 func _follow() -> void:
 	var p := end().spot()
 	var s := g.view.to_screen(p)
@@ -306,24 +397,26 @@ func _marks() -> void:
 		n += 1
 	var a := head.tile() + Vector2i(Land.DX[q], Land.DY[q]) * 2
 	var b := a + Vector2i(Land.DX[head.way], Land.DY[head.way]) * (n - 1)
-	m.append([a.x, a.y, z, Color("#3cb8b4")])
-	m.append([b.x, b.y, z, Color("#f2a33a")])
 	if not placing and not closed():
 		var t := end().tile()
 		m.append([t.x, t.y, -1, Color("#f2bc52")])
-	g.world.mark(m)
+	g.world.mark(m, [[a.x, a.y, z, Color("#3cb8b4")], [b.x, b.y, z, Color("#f2a33a")]])
 
 # ---- done: a test train and the ratings
 func _finished() -> void:
-	var c := g.park.can_track(key, head, list, flip)
+	var c := g.park.may_track(key, head, list, flip)
 	_walled = false
 	if c.why == "" and not Planner.walks_in(g.park, c.ride, Planner.room_of(c.ride)):
-		var o := g.park.can_track(key, head, list, not flip)
+		var o := g.park.may_track(key, head, list, not flip)
 		if o.why == "" and Planner.walks_in(g.park, o.ride, Planner.room_of(o.ride)):
 			_other_side()
 			c = o
 			_marks()
 		else: _walled = Planner.walks_in(g.park, c.ride) or Planner.walks_in(g.park, o.ride) # only when the track itself is to blame
+	elif c.why == "" and not _sided and Approach.other_side(g.park, c.ride, Approach.plan(g.park, c.ride, Planner.room_of(c.ride))):
+		_other_side("The doors are on the other side now: a shorter way for guests.")
+		c = g.park.may_track(key, head, list, flip)
+		_marks()
 	_why = c.why
 	_drop_show()
 	if c.why != "":
@@ -361,12 +454,16 @@ func build() -> void:
 	if not closed() or _why != "":
 		g.no(_why if _why != "" else "Join the track up with the station first.")
 		return
-	var m := { a = "build", k = key, s = [head.x2, head.z2, head.y, head.way], l = " ".join(list), flip = flip, n = g.fresh_name(name_), c = cols.map(func(c: Color) -> String: return c.to_html(false)) }
+	var m := { a = "build", k = key, s = [head.x2, head.z2, head.y, head.way], l = " ".join(list), flip = flip, n = g.fresh_name(name_), c = _html() }
 	if not g.act(m): return
-	if g.link_paths(g.park.rides.values()[-1]) != "": g.hud.toast("Lay a path to the teal tile so guests can get in.", "i_warn")
+	_forget()
+	var r: Ride = g.park.rides.values()[-1]
+	if g.link_paths(r) != "": g.hud.toast("Lay a path to the teal tile so guests can get in.", "i_warn")
 	g.drop_tool()
+	see(r)
 func keep() -> void: # into your own drawer of blueprints
-	g.act({ a = "co", do = "print", p = { name = name_, key = key, list = " ".join(list), flip = flip, cols = cols.map(func(c: Color) -> String: return c.to_html(false)), buzz = result.get("buzz", 0), thrill = result.get("thrill", 0), queasy = result.get("queasy", 0), cost = _cost } })
+	if not g.act({ a = "co", do = "print", p = { name = name_, key = key, list = " ".join(list), flip = flip, cols = _html(), buzz = result.get("buzz", 0), thrill = result.get("thrill", 0), queasy = result.get("queasy", 0), cost = _cost } }): return
+	_forget()
 	g.hud.toast("Saved to your blueprints.", "i_save")
 func rename() -> void:
 	g.hud.type_in("Name this ride", name_, func(t: String) -> void:
@@ -376,8 +473,8 @@ func rename() -> void:
 func keyed(e: InputEventKey) -> bool:
 	if placing or closed(): return false
 	match e.keycode:
-		KEY_UP: slope(mini(end().slope + 1, int(def.steep) + 1))
-		KEY_DOWN: slope(maxi(end().slope - 1, -int(def.steep) - 1))
+		KEY_UP: slope(next_slope(end().slope, 1, def.steep))
+		KEY_DOWN: slope(next_slope(end().slope, -1, def.steep))
 		KEY_LEFT: bend("l2" if not def.tight or e.shift_pressed else "l1")
 		KEY_RIGHT: bend("r2" if not def.tight or e.shift_pressed else "r1")
 		KEY_SPACE: bend("st")
@@ -526,6 +623,7 @@ func _bar_site() -> Control:
 	len_.visible = list.size() <= stations # a finished track would not fit together any more
 	UI.put(len_, [UI.button("-", "paper", _longer.bind(-1)), UI.text("Station %d" % stations, "text"), UI.button("+", "paper", _longer.bind(1))])
 	var c := frame_bar([top], [leave_button(), big("↻", "blue", turn), len_, UI.button("Side", "paper", func() -> void:
+		_sided = true
 		flip = not flip
 		_changed()), big("Place", "green", settle)])
 	_words()

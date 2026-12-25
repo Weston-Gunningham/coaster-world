@@ -26,11 +26,11 @@ var _rain := ColorRect.new()
 var _rain_mat := ShaderMaterial.new()
 var _second := 0.0
 var _save_in := 30.0
+var _refused := 0                # how often in a row the disk did not take the park
+var drafts := {}                 # tracks that were begun and are not built yet, one of each kind. TrackTool.remember() fills it, and it is saved beside the park
 var _dirty := false
 var _win := Vector2i.ZERO
 var _seat: RideView = null
-var _seat_no := 0
-var _chair := Node3D.new()
 var title_: TitleScreen = null
 var last_path := 0
 
@@ -40,6 +40,7 @@ func setup(options: Dictionary) -> Game:
 func _ready() -> void:
 	UI.boot()
 	set_ = Save.options()
+	Save.pick_up_all()
 	phone = _is_phone()
 	mouse = not phone
 	var back := CanvasLayer.new()
@@ -47,13 +48,12 @@ func _ready() -> void:
 	add_child(view)
 	add_child(back)
 	back.add_child(view.screen)
-	_rain_mat.shader = load("res://shaders/rain.gdshader")
+	_rain_mat.shader = Paints.of("rain")
 	_rain.material = _rain_mat
 	_rain.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_rain.visible = false
 	back.add_child(_rain)
 	view.world.add_child(world)
-	view.world.add_child(_chair)
 	world.setup(view)
 	hud = Hud.new()
 	add_child(hud)
@@ -101,10 +101,11 @@ func keep_options() -> void: Save.keep_options(set_)
 
 # ================================================================ starting and stopping
 func to_title() -> void:
-	if playing: save()
+	if playing: save(true)
 	if riding: stop_riding()
 	net.leave()
 	drop_tool(false)
+	_let_go()
 	hud.close()
 	playing = false
 	speed = 1
@@ -114,6 +115,9 @@ func to_title() -> void:
 		hud.root.add_child(title_)
 		title_.setup(self)
 	title_.open()
+	if not Save.both.is_empty() and not net.opening:
+		hud.ask("Two versions of a park", UI.text("Another tab still had the game from before the update, and saved as well. Nothing is lost: look for %s under Your parks. Please close that tab, or load it again." % " and ".join(Save.both), "text", UI.INK, true), [["All right", "green"]])
+		Save.both = PackedStringArray()
 ## A brand new company.
 func begin(name_: String, free: bool, seed_no := 0) -> void:
 	if seed_no == 0: seed_no = randi() % 90000 + 7
@@ -121,13 +125,14 @@ func begin(name_: String, free: bool, seed_no := 0) -> void:
 	co = Company.new()
 	co.begin(name_, free, seed_no)
 	slot = Save.fresh()
+	drafts = {}
 	_go()
 	save()
 	hint("welcome")
 ## Makes the ground of a park ahead of time, a little every frame, so that nothing stands still.
-func ground(s: int, b: String) -> void:
-	if Land.known(s, b): return
-	var m := Land.Maker.new(s, b)
+func ground(s: int, b: String, recipe := Land.FLAT_LAND) -> void:
+	if Land.known(s, b, recipe): return
+	var m := Land.Maker.new(s, b, recipe)
 	while not m.step(12.0):
 		hud.busy("Shaping the land...", m.part())
 		await get_tree().process_frame
@@ -136,12 +141,15 @@ func ground_of(o: Dictionary) -> void: # of a saved company
 	var all: Variant = o.get("parks")
 	if not all is Dictionary: return
 	var q: Variant = all.get(str(o.get("here", "")))
-	if q is Dictionary and q.get("land") is Dictionary: await ground(int(q.land.seed), str(q.land.biome))
+	if q is Dictionary and q.get("land") is Dictionary: await ground(int(q.land.seed), str(q.land.biome), int(q.land.get("recipe", Land.HILLY)))
 func ground_for(d: Dictionary) -> void: # of the park somebody is about to go to
+	if d.get("do") == "flat":
+		await ground(park.land.seed_no, park.land.biome)
+		return
 	var k := str(d.get("k", ""))
 	if not Biome.ALL.has(k): return
-	if d.get("do") == "site": await ground(int(d.get("seed", 77)), k)
-	elif co.parks.get(k) is Dictionary: await ground(int(co.parks[k].land.seed), str(co.parks[k].land.biome))
+	if d.get("do") == "site": await ground(int(d.get("seed", 77)), k, int(d.get("land", Land.HILLY)))
+	elif co.parks.get(k) is Dictionary: await ground(int(co.parks[k].land.seed), str(co.parks[k].land.biome), int(co.parks[k].land.get("recipe", Land.HILLY)))
 ## The park behind the title.
 func backdrop(o: Dictionary) -> void:
 	await ground_of(o)
@@ -159,27 +167,95 @@ func resume(o: Dictionary, id: String, look := false) -> void:
 	var r := co.unpack(o)
 	co.visit = look
 	slot = id
+	var begun: Variant = Save.info(id).get("drafts")
+	drafts = begun if begun is Dictionary else {}
 	_go()
-	if not look: welcome(r)
+	if look: return
+	welcome(r)
+	_go_on()
+## A track was being drawn when the park was left: offers it once, as soon as nothing else is on the screen.
+func _go_on() -> void:
+	var was := co
+	for k: String in drafts:
+		if not drafts[k].get("open", false) or str(drafts[k].here) != co.here or not Catalog.TRACKS.has(k): continue
+		while hud.modal and co == was: await get_tree().process_frame
+		if co != was or not playing or tool or hud.page: return
+		drafts[k].open = false
+		save_soon()
+		hud.ask("Your track is still here", UI.mid(UI.text("You were drawing a %s. It has %d pieces so far." % [Catalog.TRACKS[k].name, int(drafts[k].n)], "text", UI.INK, true)), [["Later", "paper", kept.bind(k)], ["Go on", "green", draw_on.bind(k)]])
+		return
+	_ask_flat()
+## Parks from before have hills and rivers. Asks once whether they shall go.
+func _ask_flat(t := 2.0) -> void:
+	var was := co
+	while t > 0.0: # not in the middle of something
+		if co != was or not playing or co.visit or park.land.recipe == Land.FLAT_LAND or co.here in (Save.info(slot).get("hills", []) as Array): return
+		await get_tree().process_frame
+		t = t - get_process_delta_time() if not hud.modal and hud.page == null and tool == null else 2.0
+	hud.ask("Flat land for your park?", UI.text("New parks lie on flat land without rivers now. Your crews can do the same here, for free. Every ride, path, guest and dollar stays. This park as it is now stays too, as a copy on the first screen.", "text", UI.INK, true),
+		[["Keep the hills", "paper", keep_hills], ["Make it flat", "green", flatten]], false)
+func keep_hills() -> void:
+	var l: Array = Save.info(slot).get("hills", [])
+	Save.note(slot, { hills = l + [co.here] })
+	hud.toast("The hills stay. You find the button on the Park page.", "i_flag")
+## Takes the hills and rivers out of this park, and keeps a copy of it as it is.
+func flatten() -> void:
+	if co.visit or park.land.recipe == Land.FLAT_LAND: return
+	if net.blocked() != "":
+		no(net.blocked())
+		return
+	hud.close()
+	drop_tool()
+	var was := park
+	var copy := Save.aside(co.pack(), "hills") if not opts.has("quiet") else "a copy"
+	if copy == "":
+		no("This device has no room for a copy of the park, so nothing was changed.")
+		return
+	await ground(park.land.seed_no, park.land.biome)
+	hud.busy("Rolling out the lawn...", 0.9)
+	for i in 3: await get_tree().process_frame
+	if playing and park == was and act({ a = "co", do = "flat" }):
+		_stay()
+		save()
+		if sound: sound.play("land")
+		hud.toast("All flat and dry. The park with its hills is on the first screen, under %s." % copy, "t_level", "chip_light", 7.0)
+	hud.busy("")
+## The same park is another one now, with other ground: look at the same place.
+func _stay() -> void:
+	var f := view.focus
+	enter()
+	view.focus = Vector3(f.x, park.land.ground(f.x, f.z), f.z)
+func kept(k: String) -> void: hud.toast("Your track is kept. Open %s to go on with it." % Catalog.TRACKS[k].name, "i_pen")
+## Opens the designer with a track that was begun earlier.
+func draw_on(k: String) -> void: if drafts.has(k): take_tool(func() -> Tool: return TrackTool.new(k, drafts[k]))
 ## Somebody else's copy of this same park is right: take it, and stay where we were looking.
-func refresh(o: Dictionary) -> void:
+func refresh(o: Dictionary) -> Dictionary:
 	var f := view.focus
 	var was := park.id
 	co = Company.new()
 	co.skew = net.skew
-	co.unpack(o)
+	var r := co.unpack(o)
 	co.visit = net.seeing
 	hud.close()
+	var drawn: String = tool.key if tool is TrackTool and not co.visit else ""
 	enter()
-	if park.id == was: view.focus = f
+	if park.id == was:
+		view.focus = f
+		draw_on(drawn)
+	return r
 ## Another player did something: say who, where it happened.
 func told(d: Dictionary, who: String) -> void:
 	_dirty = true
 	if d.a == "co":
 		if str(d.get("do", "")) in ["go", "site"]: hud.toast("%s took you to %s." % [who, park.title], "i_flag")
+		elif str(d.get("do", "")) == "flat": hud.toast("%s had the hills and rivers taken away." % who, "i_flag")
 		return
 	var p := Vector3.INF
 	if d.has("id") and park.rides.has(int(d.id)): p = (park.rides[int(d.id)] as Ride).middle() + Vector3.UP * 2.0
+	elif d.a == "dig" or (d.has("id") and park.digs.has(int(d.id))):
+		var q: Dig = park.digs.get(int(d.get("id", d.get("i", 0))))
+		if q == null: return
+		p = q.middle() + Vector3.UP * 1.5
 	elif d.has("x") and d.has("y"): p = Vector3(float(d.x) + 0.5, 0.0, float(d.y) + 0.5)
 	elif d.has("c") and d.c.size() > 1 and d.a == "path": p = Vector3(float(d.c[0]) + 0.5, 0.0, float(d.c[1]) + 0.5)
 	elif d.has("s") and d.s is Array: p = Vector3(float(d.s[0]) * 0.5, 0.0, float(d.s[1]) * 0.5)
@@ -216,6 +292,7 @@ func welcome(r: Dictionary) -> void:
 func enter() -> void:
 	if riding: stop_riding()
 	drop_tool()
+	_let_go()
 	following = null
 	if _shown and is_instance_valid(_shown):
 		if _shown.news.is_connected(_news): _shown.news.disconnect(_news)
@@ -232,7 +309,7 @@ func enter() -> void:
 	home(true)
 func home(now := false) -> void:
 	var e := park.land.gate
-	var p := Vector3(e.x + 0.5, park.land.height(e.x, e.y) * Land.STEP, e.y - (7.5 if view.win.x > view.win.y else 3.0)) # a tall phone sees less to the sides
+	var p := Vector3(e.x + 0.5, park.street * Land.STEP, e.y - (7.5 if view.win.x > view.win.y else 3.0)) # a tall phone sees less to the sides
 	if now:
 		view.focus = p
 		_goal = Vector3.INF
@@ -241,22 +318,43 @@ func home(now := false) -> void:
 func travel(k: String, fresh := false, name_ := "") -> void:
 	hud.close()
 	drop_tool()
-	var m := { a = "co", do = "site", k = k, n = name_, seed = randi() % 90000 + 7 } if fresh else { a = "co", do = "go", k = k }
+	var m := { a = "co", do = "site", k = k, n = name_, seed = randi() % 90000 + 7, land = Land.FLAT_LAND } if fresh else { a = "co", do = "go", k = k }
 	if not fresh or co.free or (co.cash >= Company.SITES[k].cost and co.rank >= Company.SITES[k].rank): await ground_for(m)
 	if not playing or not act(m): return
 	enter()
 	sound.play("fanfare" if fresh else "open")
 	hud.toast("Welcome to %s." % park.title, "i_flag")
 	save()
-func save() -> void:
+	_ask_flat()
+## Loads the page again, for a newer game.
+func reload() -> void:
+	save(true)
+	JavaScriptBridge.eval("location.reload()", true)
+## The park on this device. Leaving: there may be no time for another word.
+func save(leaving := false) -> void:
 	if slot == "" or not playing or opts.has("quiet"): return
 	_save_in = 30.0
 	_dirty = false
-	if co.visit: return
+	if co.visit or not Save.mine(): return
 	co.saved = co.now()
+	if tool is TrackTool: tool.remember(true)
 	var b := Save.to_bytes(co)
-	Save.put(slot, b, Save.about(co, { code = net.code, look = net.look } if net.state in ["on", "lost"] else {}))
-	net.saved(b)
+	var about := Save.about(co, net.about())
+	about.drafts = drafts
+	var was := Save.info(slot)
+	about.turn = int(was.get("turn", 0)) + 1
+	if was.has("first") or (was.has("saved") and not was.has("turn")): about.first = was.get("first", was.get("saved", 0)) # the save from before the numbers that this one goes on from, see Save.pick_up()
+	if Save.put(slot, b, about): _refused = 0
+	else:
+		save_soon(3.0)
+		_refused += 1
+		if _refused == 3: no("The disk does not take this park. Is it full? The game keeps trying.")
+	var did := net.deeds()
+	if not did.is_empty(): Save.keep_deeds(slot, did)
+	if leaving: Save.leave(slot, b, about, did)
+	net.saved(b, leaving)
+## Something has changed that nobody wants to lose.
+func save_soon(secs := 6.0) -> void: _save_in = minf(_save_in, secs)
 
 # ================================================================ changing the park
 func act(m: Dictionary, quiet := false) -> bool:
@@ -271,6 +369,7 @@ func act_why(m: Dictionary) -> String:
 	var why := park.act(m)
 	if why == "":
 		_dirty = true
+		save_soon(1.5 if m.a in ["build", "scrap", "move", "upgrade", "hurry", "land", "co", "dig"] else 6.0)
 		net.acted(m)
 		if m.a == "path" and not m.get("q", false): last_path = int(m.get("s", 0))
 	return why
@@ -283,7 +382,22 @@ func park_size(k: String, rot: int) -> Vector2i:
 	var w := int(d.get("w", 1))
 	var e := int(d.get("d", 1))
 	return Vector2i(w, e) if rot % 2 else Vector2i(e, w)
-func link_paths(r: Ride) -> String: return Planner.connect_ride(park, r, last_path, act_why)
+func link_paths(r: Ride, shown: Approach = null) -> String: return Planner.connect_ride(park, r, last_path, act_why, shown)
+func fold_line(r: Ride) -> String: # the best queue line the game can think of, in place of what is there
+	var a := Approach.plan(park, r)
+	if a.tight: return "The way in lies right on a path. A step back, there would be room for a line."
+	if a.why != "": return a.why
+	var i := park.net.find(r.door.x, r.door.y, r.door.z, 1)
+	if a.plain and i >= 0 and park.net.joined(i): return "There is no room for a queue line here."
+	return a.lay(act_why, last_path)
+## Gives a ride a queue line, and steps it back when its door lies right on a path. Answers "" or why not.
+func give_line(r: Ride) -> String:
+	if not Approach.plan(park, r).tight: return fold_line(r)
+	if r.sort == "track": return "Its way in lies right on a path, and a track stays where it is. Lay the path a step farther off."
+	var s := Approach.step_back(park, r)
+	if s.is_empty(): return "Its way in lies right on a path, and there is no room to step back. Move it somewhere else."
+	var no := act_why({ a = "move", id = r.id, x = s.x, y = s.y, r = s.r })
+	return no if no != "" else fold_line(r)
 func set_speed(n: int) -> void:
 	speed = n
 	net.pace(n)
@@ -323,7 +437,7 @@ func _ranked(n: int) -> void:
 	hud.ask("You are now a", v, [["Wonderful", "green"], ["See what is next", "paper", func() -> void: hud.open(func() -> Page: return Office.CompanyPage.new())]])
 	sound.play("rank")
 	var e := park.land.gate
-	for i in 4: world.fx.party(Vector3(e.x + randf_range(-5, 5), park.land.height(e.x, e.y) * Land.STEP + 2.5, e.y + randf_range(-6, 1)), 2.0)
+	for i in 4: world.fx.party(Vector3(e.x + randf_range(-5, 5), park.street * Land.STEP + 2.5, e.y + randf_range(-6, 1)), 2.0)
 	_dirty = true
 
 const HINTS := {
@@ -333,6 +447,9 @@ const HINTS := {
 	decor = "Tap for one, or drag to place many.",
 	land = "Tap or drag to change the ground. Keep pressing to go on.",
 	clear = "Tap a ride or a path to remove it. Drag to sweep away trees.",
+	queue = "Hold the blue line where you like and draw where it should go. It only joins the path where you let go.",
+	dig = "Put it anywhere. It goes round your rides, and a path across a lake becomes a bridge.",
+	brush = "Draw the shape as you like it. Take away what is too much with the other brush.",
 }
 func hint(k: String) -> void:
 	var l: Array = set_.get("hints", [])
@@ -341,7 +458,7 @@ func hint(k: String) -> void:
 	set_.hints = l
 	keep_options()
 	hud.toast(HINTS[k], "i_idea", "chip_light", 7.0)
-	if phone and k in ["path", "decor", "land"]: hud.toast("One finger draws. Use two fingers to move the view.", "i_idea", "chip_light", 7.0)
+	if phone and k in ["path", "decor", "land", "brush"]: hud.toast("One finger draws. Use two fingers to move the view.", "i_idea", "chip_light", 7.0)
 
 # ================================================================ tools
 func pick_tool(k: String) -> void:
@@ -380,21 +497,45 @@ func cancel() -> void: # Esc, or the right button
 	elif hud.page: hud.back()
 
 # ================================================================ riding along
+var _time_was := -1               # how fast time went before we sat down
 func ride_along(v: RideView) -> void:
 	if v == null: return
+	if is_instance_valid(_seat): _seat.r.hold = false
+	_let_go()
 	_seat = v
-	_seat_no = 0
 	riding = true
-	view.ride = _chair
+	if view.real: _give_back()
+	v.r.hold = true
+	if speed != 1 and (speed == 0 or net.alone()): # nobody rides while time stands still, or four times as fast
+		_time_was = speed
+		set_speed(1)
+	_sit()
 	hud.riding_bar(true)
 	sound.play("open")
+func _sit() -> void: # before the first ride of a visit some things have to be made, a little in every picture, behind the cover
+	if not Real.prepare(24.0): return
+	view.real = Real.new().setup(self)
+	world.real = view.real
+	view.world.add_child(view.real)
+	view.real.sit(_seat)
+func sits(v: RideView) -> void: _seat = v
 func stop_riding() -> void:
+	_let_go()
 	riding = false
+	if is_instance_valid(_seat): _seat.r.hold = false
 	_seat = null
-	view.ride = null
+	if _time_was >= 0 and speed == 1: set_speed(_time_was)
+	_time_was = -1
+	if view.real: _give_back()
 	view.step(0.0) # the labels come back at once, and need the camera of the park
 	hud.riding_bar(false)
-func next_seat() -> void: _seat_no += 1
+func _give_back() -> void: # the toy looks like a toy again
+	view.real.leave()
+	view.real.queue_free()
+	view.real = null
+	world.real = null
+	world._lit = -INF
+func next_seat() -> void: if view.real: view.real.other()
 
 # ================================================================ the camera
 var _goal := Vector3.INF
@@ -447,8 +588,8 @@ func _camera(dt: float) -> void:
 		if Input.is_key_pressed(KEY_W) or (Input.is_key_pressed(KEY_UP) and not tool is TrackTool): k.y += 1
 		if Input.is_key_pressed(KEY_S) or (Input.is_key_pressed(KEY_DOWN) and not tool is TrackTool): k.y -= 1
 	if k != Vector2.ZERO: pan(k.normalized() * dt * minf(view.win.x, view.win.y) * 0.9)
-	if riding and _seat and is_instance_valid(_seat): _chair.global_transform = _seat.seat_view(_seat_no)
-	elif riding: stop_riding()
+	if riding and not (_seat and is_instance_valid(_seat)): stop_riding()
+	if riding and view.real == null: _sit()
 func _typing() -> bool: return get_viewport().gui_get_focus_owner() is LineEdit
 
 # ================================================================ fingers, mouse, keys
@@ -457,16 +598,70 @@ var _start := Vector2.ZERO
 var _now := Vector2.ZERO
 var _moved := false
 var _wait := -1.0                 # a finger waits a moment, in case a second one follows
+var _since := 0                   # when the first finger came down
 var _held := false                # the tool knows about this press
-var _touch := {}
+var _touch := {}                  # fingers on the park, and where they are
+var _felt := {}                   # all fingers, and when they last gave a sign
 var _two := []                    # two fingers: middle, distance, angle
 var _drag2 := false               # right or middle button
 var _drag2_far := 0.0
 var _wheel := 0.0
 var _when := 0
 
+## A finger that went up without a word would count for ever: every single tap after it would be the second of two.
+## One that the phone broke off, for a swipe home or a call, looks like a tap in a browser. The page notes it in cwOff while the engine passes it on.
+var _page: Variant = JavaScriptBridge.get_interface("window") if OS.has_feature("web") else null
+func _input(e: InputEvent) -> void:
+	if _page and (e is InputEventScreenTouch or e is InputEventMouseButton) and not e.pressed and _page.cwOff: e.canceled = true
+	if e is InputEventScreenDrag and _felt.has(e.index): _felt[e.index] = Time.get_ticks_msec()
+	elif e is InputEventScreenTouch:
+		_felt.erase(e.index)
+		if e.pressed:
+			_call_off(Time.get_ticks_msec() - 15000)
+			_felt[e.index] = Time.get_ticks_msec()
+## Forgets fingers that gave no sign since then, and tells the engine. A button under such a finger is not pressed by that.
+func _call_off(since: int) -> void:
+	for i: int in _felt.keys():
+		if _felt[i] > since: continue
+		_felt.erase(i)
+		if _touch.has(i): _let_go()
+		var e := InputEventScreenTouch.new()
+		e.index = i
+		e.canceled = true
+		Input.parse_input_event(e)
+func _let_go() -> void: # nothing is held any more, and that was no tap
+	if tool and _held: tool.let_go(_now)
+	_touch.clear()
+	_two = []
+	_down = false
+	_held = false
+	_drag2 = false
+	_wait = -1.0
+	_drift = Vector2.ZERO
+	if view.real: view.real.held = false
+## On a ride a finger or the mouse turns our head.
+func _look_round(e: InputEvent) -> void:
+	if e is InputEventScreenTouch:
+		mouse = false
+		if e.pressed: _touch[e.index] = e.position
+		else: _touch.erase(e.index)
+		view.real.held = not _touch.is_empty()
+	elif e is InputEventScreenDrag:
+		if _touch.has(e.index): view.real.turn_head(e.relative)
+	elif e is InputEventMouse and e.device == InputEvent.DEVICE_ID_EMULATION: return
+	elif e is InputEventMouseButton:
+		mouse = true
+		if e.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE]: view.real.held = e.pressed
+	elif e is InputEventMouseMotion:
+		if view.real.held: view.real.turn_head(e.relative)
+	elif e is InputEventKey and e.pressed: _key(e)
+	if hud.seat_bar: hud.seat_bar.touched()
 func _unhandled_input(e: InputEvent) -> void:
 	if not playing: return
+	if riding:
+		if view.real: _look_round(e)
+		elif e is InputEventKey and e.pressed: _key(e)
+		return
 	if e is InputEventScreenTouch: _finger(e)
 	elif e is InputEventScreenDrag:
 		if _touch.has(e.index):
@@ -499,7 +694,9 @@ func _finger(e: InputEventScreenTouch) -> void:
 		_touch[e.index] = e.position
 		if _touch.size() == 1: _begin(e.position)
 		elif _touch.size() == 2:
-			if _held and tool: tool.release(_now, false)
+			if _held and tool:
+				if Time.get_ticks_msec() - _since < 300: tool.let_go(_now) # they want to zoom
+				else: tool.release(_now, false) # a long path goes on outside the screen: what is drawn stays
 			_down = false
 			_held = false
 			_wait = -1.0
@@ -508,7 +705,8 @@ func _finger(e: InputEventScreenTouch) -> void:
 	elif _touch.has(e.index):
 		_touch.erase(e.index)
 		_two = []
-		if _down: _end(e.position)
+		if e.canceled: _let_go()
+		elif _down: _end(e.position)
 func _pinch() -> void:
 	var l := _touch.values()
 	if l.size() < 2: return
@@ -550,8 +748,9 @@ func _button(e: InputEventMouseButton) -> void:
 			_when = Time.get_ticks_msec()
 			zoom(1 if e.button_index == MOUSE_BUTTON_WHEEL_UP else -1, e.position)
 func _begin(p: Vector2) -> void:
-	if riding: return
+	_goal = Vector3.INF # a view that glides somewhere stops under a finger, or a tap would miss what one saw
 	_down = true
+	_since = Time.get_ticks_msec()
 	_start = p
 	_now = p
 	_moved = false
@@ -608,6 +807,7 @@ func _tap(p: Vector2) -> void:
 	var q := world.pick(p)
 	if q.has("guest"): hud.open(func() -> Page: return Pages.GuestInfo.new(q.guest))
 	elif q.has("ride"): hud.open(func() -> Page: return Pages.RideInfo.new(q.ride))
+	elif q.has("tile") and not q.has("path") and park.dig_at(q.tile): hud.open(func() -> Page: return Earth.Info.new(park.dig_at(q.tile)))
 	else:
 		if hud.page: hud.close()
 		return
@@ -626,7 +826,7 @@ func _key(e: InputEventKey) -> void:
 		KEY_MINUS, KEY_KP_SUBTRACT: zoom(-1, view.win * 0.5)
 		KEY_F11: full_screen()
 		KEY_H: hud.hide_all(not hud.hidden_)
-		KEY_ENTER, KEY_KP_ENTER: if tool is PlaceTool: tool.build()
+		KEY_ENTER, KEY_KP_ENTER: if tool is PlaceTool or tool is DigTool: tool.build()
 		_:
 			var n := e.keycode - KEY_1 if e.keycode >= KEY_1 and e.keycode <= KEY_9 else (9 if e.keycode == KEY_0 else -1)
 			if n >= 0: pick_tool(Hud.BUTTONS[n][0])
@@ -641,11 +841,13 @@ func _process(delta: float) -> void:
 		if _wait < 0.0 and _down and tool:
 			_press_tool()
 	if park:
-		if park != _shown: enter()
+		if park != _shown:
+			if _shown and is_instance_valid(_shown) and _shown.id == park.id: _stay()
+			else: enter()
 		var real := co.now()
-		if playing and speed > 0 and _real > 0.0 and real - _real > 60.0: # this page, or the whole computer, was asleep
+		if playing and _real > 0.0 and real - _real > 60.0: # this page, or the whole computer, was asleep
 			if net.state in ["on", "lost"]: net.woke(real - _real)
-			else: welcome(co.woke(real - _real))
+			elif speed > 0: welcome(co.woke(real - _real))
 		_real = real
 		var left := dt * (speed if playing else 1) * net.nudge()
 		while left > 0.0:
@@ -699,8 +901,11 @@ var _wetness := 0.0
 var _real := 0.0
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_MOUSE_EXIT: pointed_at = Vector2(-1, -1)
+	if what in [NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED]: # something else came to the front
+		_call_off(Time.get_ticks_msec())
+		_let_go()
 	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_GO_BACK_REQUEST]:
-		if playing: save()
+		if playing: save(true)
 		if net: net.flush()
 
 # ================================================================ files

@@ -1,46 +1,79 @@
-# Status on 2026-12-23
+# Status on 2026-12-24
 
-The game is live at https://coaster-world.onrender.com. It plays from the first field to a world franchise, in a browser and as a Windows program, and parks are shared by link through the site.
+The game is live at https://coaster-world.onrender.com. It plays from the first field to a world franchise, in a browser and as a Windows program, and parks are shared by link through the site. What is committed to `main` is online, what is not committed is not.
 
 Shared parks are kept in a free database on Render. **It ends on 2027-01-22.** After that day sharing still works, but the site forgets parks whenever it sleeps, until it has another database. [ONLINE](ONLINE.md) has the ways on.
 
-**New parks froze in the browser this morning. That is fixed.** The sound of a laugh was picked from a crowd that was still empty, and a finished build stops dead there. Afterwards testers tapped through the whole game at random. They found five smaller mistakes, all fixed too. If a game ever stops again, the page says so and leads back to the park, and the site's log keeps one line about it.
+## Newest work
+
+Wishes of the owner after playing:
+
+- **Ride it looks like a real park.** Sun and clouds, grass and leaves that move, people with faces, tunnels, a view under water, the inside of the haunted house, mountains and a volcano on the horizon. The train waits for you and then leaves within seconds. The game finds out by itself how much the device can do. [RIDE-VIEW](RIDE-VIEW.md) has the details.
+- **Rides come with a queue line and paths.** The line is folded up beside the door, has room for what the ride takes along in 45 seconds, and ends at the nearest path. This also works in corners, where the only way in leads past the way out.
+- **Coasters are offered where guests have it short.** The game looks for the place with the shortest ways in and out and room for the whole line, and keeps out from among other rides. The doors look to the nearer path by themselves, until **Side** is pressed. What the plan shows is exactly what gets built.
+- **Queue lines are easy to change.** Take hold of one anywhere and draw, or press Longer, Shorter or Fold it. A line belongs to one ride and never joins another. The Park page gives all rides without a line one at once.
+- **Sweepers share the park.** Each one has an area with about the same work, helps next door when there is nothing to do, and otherwise waits in the middle of it.
+- **All land is flat and dry.** A park from before keeps its hills until its owner says yes to flat land, and a copy from before stays under **Your parks**.
+- **Lakes and hills are something to build.** Twelve shapes or your own drawing, with a price, a crew and a time. A lake costs about as much as a coaster. Ready-made ones are offered where they fit in whole, beside the paths, and not behind something tall. Tracks go through hills and dive through lakes.
+
+Mistakes, found by playing and while looking into them:
+
+- **A ride finished with golden hammers stands up.** It was built, open and earning, but it looked pressed flat on the ground, like a plan, until the park was opened again. All 49 things one can build had this.
+- **Closing the page no longer costs anything.** What was built in the last half minute was gone after closing or reloading the page.
+- **Two tabs no longer wipe out each other's parks.** Now the tab opened last plays, and the other one says so and offers **Play here**. This also holds for a tab that fell asleep in the middle of saving. A page that was opened before this version does not know the rule. When it saves over newer parks, the game brings them back and keeps what that page had as well.
+- **A track that is not finished is kept**, also after a reload.
+- **Parks are harder to lose.** Which copy is newer no longer depends on the clock of the device. A damaged list of parks is made again from the parks. Two people who both built while apart no longer lose what one of them did: what does not fit is kept as a copy.
+- **A park that is opened again is exactly the park that was left.** Before, a tunnel below a ride was filled in, with its people inside the earth. The games of two people playing together would have noticed the difference and fetched the park again and again.
+- **A tunnel below the gate no longer shuts the park.** Nobody came in any more after one was dug there, and nothing in the game could repair it.
+- **Plants no longer float over trenches.** They go when the ground below them is dug away. A trench closes again when its path is gone.
+- **A tap no longer misses while the view glides.** After picking a ride the view moves to its place by itself, and went on moving under the finger. Now it stops there.
+- **Picking a ride no longer makes the game stand still in a crammed park.** The search for a place took up to several seconds there. Now it knows early where nobody could get in.
 
 ## Checked
 
-Everything here was run on the code and the builds of this day, unless a row says otherwise.
+Everything in the first table was run on the code and the builds of this version.
 
 | What | Result |
 |---|---|
-| Server, and real copies of the game building one park together (`npm test`) | 36 of 36, in under a minute |
+| Server, the page with several tabs in a pretend browser, the engine's writing of files while tabs fall asleep, and real copies of the game building one park together (`npm test`) | 80 tests: 79 passed, none failed, 1 skipped because it needs a real Postgres database |
+| Rules of a park: paths, rides, crews, guests, breakdowns, goals, saving | All good |
+| Nothing gets lost (`./t.sh keep`): every change on the disk within seconds, the last moment of a page, a clock set back, a list cut in half, unfinished tracks, a park with hills made flat | All good |
+| A park that is opened again is the park that was left (`./t.sh again`): everything one can do, at random, compared after each step | All good, 3,852 steps |
+| Queue lines (`./t.sh lines`): every kind of ride, small full parks, changes by hand | All good. Random changes: 1,630 in the last round and 12,777 in the longest one were tried, and no line ever joined another |
+| Rides in corners and along the edge of the land | All good. Of 126 rides 103 got a line, 7.8 pieces long on average, 4 a plain path, and 19 stood where nothing fits. None was left without a way where there was one |
+| Sweepers in the sample park, 2, 8 and 20 of them | 12, 4 and 2 dirty spots at a time. The version before: 24, 29 and 28 |
+| Lakes and hills (`./t.sh dig`) | All good: price, time, putting it back, what stays standing, and other players see the same. The twelve ready-made shapes are offered whole in 48 of 48 tries in a new park and in 140 of 144 in the busy one |
+| Parks with hills made flat, 12 of them full of tangled rides (`./t.sh flat`) | All good |
+| Sitting on every ride and getting off again (`./t.sh seat`) | All good: the park is as it was, also when somebody builds, sells or closes the ride meanwhile |
+| Every moving part and every guest in its place, everything looks the same after finishing early, upgrading or painting as after loading, and the legs of tracks follow the ground (`./t.sh rides`) | All good: 435 places of moving parts, 906 seats, 245 changes compared with a ride that was just loaded |
+| Taps, pushes, questions and lost fingers, on three sizes of screen (`./t.sh fingers`) | All good, 354 things tried |
+| Testers that tap everything at random, also in the finished browser and Windows builds | No mistakes: 4,363 taps in the Windows program, 1,866 in the browser, and 5 minutes in test copies, which also compare every save with the park |
+| Where ready-made tracks are offered, as on a phone (`./t.sh room`) | New park: half have at most 1 piece of path more than needed, nine of ten at most 5, and 54 of 60 find a place (two large coasters need more land first). Busy park: 7 and 18, and all 240 find one |
+| The same ways before this version | New park: half had up to 21 pieces of path more than needed, nine of ten up to 34. Busy park: 17 and 41 |
+| A ride or a track in the hand (`./t.sh sides`) | All good. 24 tracks built as shown, and in a new park at most 8 pieces of path more than needed |
+| "Finish it for me" in the busy sample park | A way home for 46 of 48 unfinished tracks, and none too rough for people. Guests can get into 43 of these 46. For the other 3 the doors have to be moved with **Side** |
+| Pretend owner, three parks | A theme park after 20, 22 and 41 minutes |
+| Sample park with 300 guests | The rules of the park take 0.1 thousandths of a second for each picture |
+| The version before saves a park in a browser, then the site gets this version | The files are the same, byte for byte, and **Continue** shows everything standing. **Make it flat** leaves the hilly park beside the flat one |
+| A page of the version before stays open beside this one and saves over it, also after it slept. One game, and two | Every game comes back as it was left, and what the old page had is kept beside it. While both are open, this version stops writing and says why |
+| A park is shared on the server of the version before, and that server gets this version | The link opens the park as it was, for its owner and for a guest. The page that is still open goes on alone. What is built there is in the shared park after **Continue** |
+| **Ride it** in a browser on this laptop, 1280 x 720 | 21 thousandths of a second for each picture on the graphics chip with the simplest look, 28 with the next one |
+| Browser at phone size with touches from a script | No mistakes: a coaster finished early, a lake, unfinished tracks, turning the phone, two phones in one park, two tabs of which one sleeps, a dropped connection to the browser's store, a game that stops. New parks run at 60 pictures a second. The first screen comes after 6 to 14 seconds on this laptop |
+
+Run on earlier versions of the last two days, and not touched since:
+
+| What | Result |
+|---|---|
 | Server with a real Postgres database, also on its last day | 21 of 21 |
-| Testers that tap everything at random (`node tools/taps.mjs`) | About 80,000 taps in more than 100 parks, alone and together in one shared park, also inside the finished browser and Windows builds. The last 10,000, on the code of this build, found nothing |
 | Live site restarted with an empty disk | A park shared before opened for a player who never had it: ride, plants, staff and money as they were |
-| Live site, three real copies of the game | One shares a park, one joins, both build at the same moment, both leave, and a third finds everything as it was left. What one builds the other sees after about a quarter of a second |
-| Live site, a browser and the Windows version | A park shared in the browser opens in the Windows version |
-| Live site asleep, after 17 quiet minutes | The link of a shared park woke it up. A player who never had the park was in it after 13 seconds and found everything as it was left |
+| Live site, three real copies of the game | One shares a park, one joins, both build at the same moment, both leave, and a third finds everything as it was left |
+| Live site asleep, after 17 quiet minutes | The link of a shared park woke it up, and a player who never had the park was in it after 13 seconds |
 | Live site, a park the server had forgotten | Back under the same link as soon as a browser that had played it opened it |
-| Damaged links: cut short, or with a full stop behind | The game opens and says what is wrong, or opens the park |
-| Live site, downloads and link previews | About 11 MB the first time, nothing twice for a file that is still the same. The preview has its picture |
-| Rules of a park: paths, rides, crews, guests, breakdowns, saving | All good |
-| Every piece of track joins smoothly, trains behave | No failures |
-| 20 ready-made tracks | All run, none carries a warning, guests can walk to all of them |
-| Room for ready-made tracks, from 12 places in the busy sample park | Found for 240 of 240 |
-| "Finish it for me" in the busy sample park | 44 of 48. All of those run, none is too rough for people, guests can get in at 42 |
-| Pretend owner, earlier the same day | Local Favorite after 5 minutes, Theme Park after 18 to 38 minutes, second park after 2:50 hours, third after 4:11, Franchise after 5:06 |
-| First field on 104 maps, earlier the same day | Flat and dry on all |
-| Sample park with 305 guests | 0.2 to 0.3 ms of rules a frame |
-| Browser at phone size with touches from a script, this build | New park with a name, look round, place and build a ride, make a link. A second browser opens the link and is in the same park. Sound starts with the first touch |
-| First visit in the browser on this laptop, without the download | 9 seconds to the first screen, 29 before. Later visits 7 |
-| The game broken down on purpose, and its picture taken away | The page says so. **Carry on** leads back into the park, also into a shared one, and **First screen** to the first screen |
-| Browser, earlier builds of the same day | New park, own coaster into a dead end, finish, undo, finish, build with its timer, make a link, open it as a second player with the same money, guests and timer. A park deleted. Both players build at once, the keeper leaves and the other takes over, earnings while away, joining again by itself, save to a file and open it |
-| Frames a second in the browser on this laptop, earlier the same day | 59 to 60, and 40 to 48 while the laptop had slowed itself down |
-| Windows version | Starts, a new park starts, a shared park opens, about 340 MB of memory |
-| Menus at computer, tall phone and sideways phone sizes | Looked at in pictures, also with the longest names |
+| Sound in the browser, its loudness measured | Silent before the first touch, then music and effects |
 
 ## Not checked
 
-- A real phone or tablet: touch, heat, frame rate, sound, the share sheet, Add to Home Screen.
-- Two people on two different networks, or more than two at once.
+- A real phone or tablet: touch, heat, frame rate, sound, the share sheet, Add to Home Screen. **Ride it** asks the most of a phone.
+- Two people on two different networks, or more than three at once.
 - The music and sounds, by ear.
 - Safari and Firefox.

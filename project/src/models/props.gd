@@ -4,7 +4,7 @@ extends RefCounted
 
 static var _cache := {}
 static func make(id: String, tint := "") -> Kit:
-	var key := id + tint
+	var key := id + tint + Kit.tag()
 	if _cache.has(key): return _cache[key]
 	var s: Dictionary = Catalog.SCENERY[id]; var k := Kit.new()
 	if s.has("plant"): k.add(Nature.plant(int(s.plant), 0), Transform3D(Basis.from_scale(Vector3.ONE * 1.12), Vector3.ZERO))
@@ -99,7 +99,8 @@ static func _build(k: Kit, id: String, c: Color) -> void:
 			k.paint(INK).ball(Vector3(-0.045, 0.42, 0.105), 0.026, 2, 4, 1.4).ball(Vector3(0.045, 0.42, 0.105), 0.026, 2, 4, 1.4); k.paint(INK).ball(Vector3(0, 0.34, 0.12), 0.02, 2, 4)
 		"crypt":
 			k.paint("#8f8a9c", 11).box(Vector3.ZERO, Vector3(0.9, 0.08, 0.9)); k.paint("#a39db0", 11).box(Vector3(0, 0.08, -0.06), Vector3(0.66, 0.46, 0.62)); k.paint("#6b6684", 11).gable(Vector3(0, 0.54, -0.02), Vector3(0.86, 0.0, 0.0)); k.push(Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3.ZERO)); k.paint("#5f5a78", 4).gable(Vector3(0.02, 0.54, 0), Vector3(0.84, 0.24, 0.80), "#a39db0"); k.pop()
-			k.paint(INK).box(Vector3(0, 0.08, 0.26), Vector3(0.26, 0.34, 0.02)); k.paint("#c9c2cf"); for x in [-0.24, 0.24]: k.cyl(Vector3(x, 0.08, 0.32), 0.05, 0.05, 0.46, 6); k.paint("#a5eedb", 0, 0.8).box(Vector3(0, 0.62, 0.40), Vector3(0.10, 0.08, 0.02))
+			k.paint(INK).box(Vector3(0, 0.08, 0.26), Vector3(0.26, 0.34, 0.02)); k.paint("#c9c2cf"); for x in [-0.24, 0.24]: k.cyl(Vector3(x, 0.08, 0.32), 0.05, 0.05, 0.46, 6)
+			k.paint("#a5eedb", 0, 0.8).box(Vector3(0, 0.62, 0.40), Vector3(0.10, 0.08, 0.02))
 		"rocket":
 			k.paint("#b7b0c0", 15).cyl(Vector3(0, 0.0, 0), 0.40, 0.40, 0.04, 9); k.paint(CREAM, 15).cyl(Vector3(0, 0.20, 0), 0.15, 0.19, 0.42, 9, true, false).cyl(Vector3(0, 0.62, 0), 0.19, 0.13, 0.42, 9, true, false); k.paint("#e2574f").cyl(Vector3(0, 1.04, 0), 0.13, 0.0, 0.30, 9); k.paint("#6f7690").cyl(Vector3(0, 0.06, 0), 0.13, 0.09, 0.14, 8, true, false)
 			for i in 3: var a := TAU * i / 3.0 + 0.5; k.push(Transform3D(Basis(Vector3.UP, a), Vector3.ZERO)); k.paint("#e2574f").slab(PackedVector2Array([Vector2(0.13, 0.22), Vector2(0.34, 0.02), Vector2(0.34, 0.16), Vector2(0.17, 0.50)]), -0.02, 0.02); k.pop()
@@ -128,12 +129,42 @@ static func _build(k: Kit, id: String, c: Color) -> void:
 			k.ball(Vector3(0.28, 0.16, 0), 0.12, 4, 7, 0.85); k.box(Vector3(0.39, 0.07, 0), Vector3(0.17, 0.08, 0.13)); k.paint(INK).ball(Vector3(0.31, 0.20, 0.085), 0.03, 2, 5).ball(Vector3(0.31, 0.20, -0.085), 0.03, 2, 5)
 
 # ---- path furniture. +z looks at the path
+## The same from a seat, where one sees every board and bolt.
+static func _finer(k: Kit, bit: int, smashed: bool) -> bool:
+	match bit:
+		PathNet.BENCH:
+			k.paint("#b9793d", 9)
+			k.grain = 2.6
+			for i in 4: k.box(Vector3(0, 0.150 + absf(i - 1.4) * 0.003, -0.045 + i * 0.043), Vector3(0.64, 0.014, 0.036), false)
+			for i in 3:
+				if smashed and i > 0: break
+				k.push(Transform3D(Basis(Vector3.RIGHT, -0.20), Vector3(0, 0.195 + i * 0.045, -0.077 - i * 0.009))).box(Vector3.ZERO, Vector3(0.64, 0.036, 0.013), false).pop()
+			k.grain = 1.0
+			for x: float in [-0.26, 0.26]:
+				k.paint("#2f3142", 14)
+				Figure.limb(k, [Vector3(x, 0.0, 0.110), Vector3(x, 0.020, 0.100), Vector3(x, 0.080, 0.078), Vector3(x, 0.142, 0.090), Vector3(x, 0.143, 0.0), Vector3(x, 0.143, -0.065), Vector3(x, 0.230, -0.088), Vector3(x, 0.335, -0.110)], [0.013, 0.011, 0.010, 0.011, 0.011, 0.011, 0.010, 0.008], 8)
+				Figure.limb(k, [Vector3(x, 0.143, -0.050), Vector3(x, 0.080, -0.060), Vector3(x, 0.020, -0.090), Vector3(x, 0.0, -0.105)], [0.010, 0.010, 0.011, 0.013], 8)
+				Figure.limb(k, [Vector3(x, 0.235, -0.088), Vector3(x, 0.232, -0.020), Vector3(x, 0.222, 0.060), Vector3(x, 0.195, 0.092), Vector3(x, 0.143, 0.088)], [0.008, 0.009, 0.010, 0.010, 0.008], 8)
+		PathNet.BIN:
+			k.paint("#1c8790", 14).cyl(Vector3(0, 0.012, 0), 0.080, 0.094, 0.205, 10, true, false)
+			k.paint("#2f3142", 14).cyl(Vector3.ZERO, 0.086, 0.084, 0.020, 10).ring(Vector3(0, 0.205, 0), 0.086, 0.102, 10, 0.016)
+			k.paint("#f4ead6", 30).cyl(Vector3(0, 0.221, 0), 0.098, 0.082, 0.034, 10, true, false).ball(Vector3(0, 0.255, 0), 0.082, 3, 10, 0.42, 0.0, 0.5)
+			k.paint("#15151f").box(Vector3(0, 0.226, 0.080), Vector3(0.092, 0.026, 0.030))
+		PathNet.LAMP:
+			k.paint("#34364a", 14).cyl(Vector3.ZERO, 0.050, 0.046, 0.022, 8).cyl(Vector3(0, 0.022, 0), 0.034, 0.018, 0.075, 8, true, false).cyl(Vector3(0, 0.095, 0), 0.0155, 0.012, 0.640, 7, true, false)
+			for y: float in [0.100, 0.300, 0.690]: k.push(Transform3D(Basis.from_scale(Vector3(1, 0.5, 1)), Vector3(0, y, 0))).ball(Vector3.ZERO, 0.021, 3, 6).pop()
+			Figure.limb(k, [Vector3(0, 0.700, 0), Vector3(0, 0.790, 0.004), Vector3(0, 0.835, 0.040), Vector3(0, 0.848, 0.080), Vector3(0, 0.825, 0.118)], [0.011, 0.010, 0.009, 0.008, 0.007], 8)
+			Figure.limb(k, [Vector3(0, 0.690, 0.010), Vector3(0, 0.735, 0.045), Vector3(0, 0.795, 0.052), Vector3(0, 0.830, 0.035)], [0.005, 0.005, 0.005, 0.004], 6)
+			k.cyl(Vector3(0, 0.788, 0.12), 0.074, 0.020, 0.032, 9).ball(Vector3(0, 0.822, 0.12), 0.012, 2, 5).ring(Vector3(0, 0.776, 0.12), 0.046, 0.076, 9, 0.013)
+			k.paint("#ffe9a8", 0, 1.0).ball(Vector3(0, 0.735, 0.12), 0.056, 4, 9, 1.05)
+		_: return false
+	return true
 static func furniture(bit: int, smashed: bool) -> Kit:
-	var key := "f%d%s" % [bit, smashed]
+	var key := "f%d%s%s" % [bit, smashed, Kit.tag()]
 	if _cache.has(key): return _cache[key]
 	var k := Kit.new()
 	if smashed: k.push(Transform3D(Basis(Vector3.BACK, 0.35) * Basis(Vector3.UP, 0.3), Vector3(0.02, 0.04, 0.03)))
-	match bit:
+	match 0 if Kit.fine and _finer(k, bit, smashed) else bit:
 		PathNet.BENCH:
 			k.paint("#c98a4a", 2).box(Vector3(0, 0.14, 0.02), Vector3(0.62, 0.035, 0.17)); k.box(Vector3(0, 0.21, -0.07), Vector3(0.62, 0.05, 0.03)); if not smashed: k.box(Vector3(0, 0.28, -0.08), Vector3(0.62, 0.05, 0.03))
 			k.paint("#3d3f6b"); for x in [-0.25, 0.25]: k.box(Vector3(x, 0, 0.02), Vector3(0.04, 0.14, 0.15)).box(Vector3(x, 0.14, -0.085), Vector3(0.04, 0.20, 0.025))

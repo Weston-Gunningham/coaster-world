@@ -29,7 +29,8 @@ var _low := Vector2.ZERO
 var _live: Array[Callable] = []
 var _goal_key := ""
 var hidden_ := false
-var seat_bar: PanelContainer = null
+var seat_bar: SeatBar = null
+var _later: Array[Callable] = []     # boxes that came up during a ride wait until we are back
 
 const BUTTONS := [["rides", "tb_rides", "Rides"], ["coasters", "tb_coasters", "Coasters"], ["water", "tb_water", "Water"], ["shops", "tb_shops", "Stalls"], ["paths", "t_pathy", "Paths"], ["scenery", "tb_scenery", "Scenery"], ["land", "t_raise", "Land"], ["clear", "t_clear", "Clear"], ["lab", "i_idea", "Ideas"], ["park", "t_gate", "Park"]]
 
@@ -113,9 +114,7 @@ func _place() -> void:
 	right.visible = not hidden_
 	goals.visible = not hidden_ and not (tall_ and sheet.visible) and g.tool == null
 	_put_toasts()
-	if seat_bar:
-		seat_bar.reset_size()
-		seat_bar.position = Vector2(roundf((W - seat_bar.size.x) * 0.5), H - seat_bar.size.y - 6 - s.w)
+	if seat_bar: seat_bar.place(root.size, s)
 	if modal:
 		modal.reset_size()
 		modal.position = ((root.size - modal.size) * 0.5).round()
@@ -229,10 +228,7 @@ func riding_bar(on: bool) -> void:
 		seat_bar.queue_free()
 		seat_bar = null
 	if not on: return
-	var h := UI.row(4)
-	UI.put(h, [UI.button("Get off", "coral", g.stop_riding), UI.button("Other seat", "paper", g.next_seat, "t_seat", "text")])
-	seat_bar = UI.inside("panel", h, 6, 5, 6, 7)
-	seat_bar.mouse_filter = Control.MOUSE_FILTER_STOP
+	seat_bar = SeatBar.new().setup(g)
 	root.add_child(seat_bar)
 	_place.call_deferred()
 
@@ -281,6 +277,7 @@ func close() -> void:
 
 # ---- messages
 func toast(t: String, pic := "i_bell", col := "chip_light", secs := 3.4) -> void:
+	if g.riding: return # news of the park can wait: they stand on the pages too
 	for c in toasts.get_children():
 		if c.get_meta("text", "") == t: return
 	if toasts.get_child_count() > 2: toasts.get_child(0).queue_free()
@@ -291,6 +288,7 @@ func toast(t: String, pic := "i_bell", col := "chip_light", secs := 3.4) -> void
 	UI.put(h, [UI.icon(pic), l])
 	var p := UI.inside(col, h, 6, 4, 6, 4)
 	p.set_meta("text", t)
+	for q: Control in [p, h] + h.get_children(): q.mouse_filter = Control.MOUSE_FILTER_IGNORE # a tap on it is meant for the park
 	if not long: p.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	toasts.add_child(p)
 	p.modulate.a = 0.0
@@ -301,8 +299,13 @@ func toast(t: String, pic := "i_bell", col := "chip_light", secs := 3.4) -> void
 	tw.tween_callback(p.queue_free)
 
 # ---- a box in the middle that wants an answer
+var _asked := 0
 func ask(title_: String, body: Control, buttons: Array, closable := true) -> void:
+	if g.riding:
+		_later.append(ask.bind(title_, body, buttons, closable))
+		return
 	shut_modal()
+	_asked = Time.get_ticks_msec()
 	var v := UI.col(6)
 	v.custom_minimum_size.x = minf(W - 30, 220)
 	var l := UI.text(title_, "bold", UI.CREAM)
@@ -314,6 +317,7 @@ func ask(title_: String, body: Control, buttons: Array, closable := true) -> voi
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
 	for b in buttons: # [words, colour, what to do]
 		h.add_child(UI.button(b[0], b[1], func() -> void:
+			if Time.get_ticks_msec() - _asked < 350: return # the second half of a double tap on a ride: nobody has read the question yet
 			shut_modal()
 			if b.size() > 2 and (b[2] as Callable).is_valid(): b[2].call()))
 	v.add_child(h)
@@ -323,7 +327,10 @@ func ask(title_: String, body: Control, buttons: Array, closable := true) -> voi
 	modal = p
 	root.add_child(p)
 	dim.visible = true
-	dim.gui_input.connect(func(e: InputEvent) -> void: if closable and e is InputEventMouseButton and e.pressed: shut_modal(), CONNECT_ONE_SHOT) if closable else null
+	if closable: # a tap beside it says no
+		dim.gui_input.connect(func(e: InputEvent) -> void:
+			var up: bool = (e is InputEventScreenTouch or (e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT)) and not e.pressed and not e.canceled
+			if up and Time.get_ticks_msec() - _asked > 500: shut_modal()) # when the finger goes up, or the rest of the tap would hit the park. Not at once: that tap was meant for something else
 	_place.call_deferred()
 ## Something takes a moment: a bar in the middle, and nothing else can be pressed. No words takes it away.
 var _busy: Control = null
@@ -375,13 +382,18 @@ func type_in(title_: String, was: String, cb: Callable, most := 24, buttons := [
 	e.text_submitted.connect(func(t: String) -> void:
 		shut_modal()
 		cb.call(UiText.clean(t, most)))
-	e.grab_focus.call_deferred()
-	e.select_all.call_deferred()
+	_type_in.call_deferred(e.get_instance_id())
+func _type_in(id: int) -> void:
+	var e := instance_from_id(id) as LineEdit
+	if e == null or not e.is_inside_tree(): return # closed again already
+	e.grab_focus()
+	e.select_all()
 
 # ---- keeping up
 func frame(dt: float) -> void:
 	_t += dt
 	floats.queue_redraw()
+	if not _later.is_empty() and not g.riding and modal == null: _later.pop_front().call()
 	if low.visible and low.get_combined_minimum_size().y != _low.y: _place() # words that wrap find their height one frame late
 	if _t < 0.2: return
 	_t = 0.0
@@ -391,7 +403,7 @@ func frame(dt: float) -> void:
 	_goals()
 func _goals() -> void: # what to do next, in the corner
 	if g.co.free or hidden_ or not g.playing: return
-	var l := g.co.goals()
+	var l := g.co.extras().filter(func(q: Dictionary) -> bool: return g.co.progress(q) >= q.n) + g.co.goals()
 	var key := ""
 	for q in l: key += "%s%d " % [q.id, mini(g.co.progress(q), q.n)]
 	key += str(tall_) + str(g.set_.get("goals", true))

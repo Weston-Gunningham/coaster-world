@@ -18,6 +18,16 @@ func open(game: Game, wide: float) -> Page:
 	return self
 func make() -> void: pass
 func gone() -> void: pass
+## Colours the paths by who sweeps them, or only those of one sweeper. For live().
+var _coloured := -1
+func show_pieces(only: Guest = null) -> void:
+	var b := g.park.crowd.brooms
+	if g.tool or _coloured == b.made: return
+	_coloured = b.made
+	g.world.mark(b.tiles(b.who.find(only) if only else -1))
+func hide_pieces() -> void:
+	if _coloured >= 0 and g.tool == null: g.world.mark([])
+	_coloured = -1
 func rebuild() -> void:
 	if not is_inside_tree(): # put away while it was asking something: the page in its place needs it
 		if g.hud.page: g.hud.page.rebuild()

@@ -86,6 +86,8 @@ const base = () => { const i = new Img(W1, H1); i.rect(1, 9, 17, 3, C.coral).hl(
 { const i = new Img(W1, H1); i.line(3, 13, 15, 5, C.gold, 3).rect(3, 14, 13, 1, '#8a8396').line(7, 9, 5, 4, '#6cc05a', 2).rect(4, 2, 3, 3, '#ffd9b8').outline(INK); put('p_bank', i); }
 // tools for the ground
 const T = {
+  lake: '.............|....k....k...|...kgk..kgk..|...kgk..kgk..|..kkgkkkkgkk.|.kYYbbbbbbYYk|kYbbbwwbbbbYk|kbbbbbbbbwbbk|kbwwbbbbbbbbk|kYbbbbbBBBbYk|.kYBBBBBBBYk.|..kkkkkkkkk..|.............',
+  hill: '.............|.....kk......|....kggk.....|...kgggGk....|...kggGGkkk..|..kgggGGkggk.|..kggGGGkgGGk|.kgggGGGGgGGk|.kggGGGGGGGGk|kgggGGGGGGGGk|kgGGGGGGGGGGk|knnnnnnnnnnnk|kkkkkkkkkkkkk',
   raise: '......k......|.....kgk.....|....kgggk....|...kgggggk...|...kkkgkkk...|.....kgk.....|.....kkk.....|....kGGGk....|..kkgggggkk..|.kgggggggggk.|kGGGGGGGGGGGk|knnnnnnnnnnnk|kkkkkkkkkkkkk',
   lower: '.....kkk.....|.....krk.....|...kkkrkkk...|...krrrrrk...|....krrrk....|.....krk.....|kkkk..k..kkkk|kgggk...kgggk|kGGGGk.kGGGGk|knnnnnknnnnnk|knnnnnnnnnnnk|kNNNNNNNNNNNk|kkkkkkkkkkkkk',
   level: '.............|.............|.kkk.....kkk.|kbbkkkkkkkbbk|kbYYYYYYYYYbk|kbbkkkkkkkbbk|.kkk.....kkk.|kkkkkkkkkkkkk|kgggggggggggk|kGGGGGGGGGGGk|knnnnnnnnnnnk|kNNNNNNNNNNNk|kkkkkkkkkkkkk',

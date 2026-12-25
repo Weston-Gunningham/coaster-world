@@ -39,7 +39,11 @@ func press(p: Vector2) -> void:
 	if q.has("path") and _bare(q.path):
 		_busy = true
 		var c := g.park.net.cell[q.path]
-		if g.act({ a = "unpath", x = c.x, y = c.y, z = c.z }) and g.sound: g.sound.play("unpiece")
+		if g.act({ a = "unpath", x = c.x, y = c.y, z = c.z, t = 1 }) and g.sound: g.sound.play("unpiece")
+		return
+	if q.has("tile") and not q.has("path") and g.park.dig_at(q.tile) and g.park.at(q.tile.x, q.tile.y) == 0 and g.park.on_tile.get(q.tile, []).is_empty() and g.park.land.tree[Dig.number(q.tile.x, q.tile.y)] == 0:
+		_busy = true
+		remove_dig(g, g.park.dig_at(q.tile))
 		return
 	_sweep(p, true)
 func _bare(c: int) -> bool: # furniture goes first, then the path itself
@@ -57,11 +61,20 @@ func release(_p: Vector2, _tapped: bool) -> void: if not g.mouse: g.world.mark([
 static func remove(g: Game, r: Ride) -> void:
 	var back := r.value() * (0.9 if not r.built else 0.35 * (1.0 - r.worn * 0.5))
 	g.hud.sure("Remove %s?" % r.title, "You get %s back." % UiText.money(back) if not g.co.free else "It will be gone for good.", "Remove", func() -> void:
-		if g.act({ a = "scrap", id = r.id }):
+		if g.act({ a = "scrap", id = r.id, l = 1 }):
 			if g.sound: g.sound.play("crash")
 			if g.hud.page: g.hud.close())
+static func remove_dig(g: Game, d: Dig) -> void:
+	var stop := d.job != ""
+	var back := d.bill * 0.9 if stop else d.spent * 0.35
+	var what := "Stop the diggers?" if stop else ("Fill in %s?" if d.kind == "lake" else "Take %s away?") % d.title
+	var then := "The ground will be as it was." if stop else "There will be lawn again."
+	g.hud.sure(what, then + (" You get %s back." % UiText.money(back) if not g.co.free else ""), "Stop" if stop else ("Fill it in" if d.kind == "lake" else "Take away"), func() -> void:
+		if g.act({ a = "scrap", id = d.id }):
+			if g.sound: g.sound.play("dig")
+			if g.hud.page: g.hud.close())
 func bar() -> Control:
-	var t := UI.text("Tap a ride, stall or path to remove it. Drag to sweep away trees and scenery.", "text", UI.SOFT, true)
+	var t := UI.text("Tap a ride, stall, path or lake to remove it. Drag to sweep away trees and scenery.", "text", UI.SOFT, true)
 	t.custom_minimum_size.x = 200
 	var size_ := UI.row(2)
 	UI.put(size_, [UI.button("-", "paper", func() -> void:

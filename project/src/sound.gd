@@ -40,7 +40,7 @@ func setup(game: Game) -> Sound:
 		_fx.append(p)
 	for i in 6: _here.append(_placed())
 	for i in VOICES: _voice.append({ p = _placed(), key = "", want = 0.0, vol = 0.0 })
-	for n in ["hum", "birds", "crickets", "rain"]:
+	for n in ["hum", "birds", "crickets", "rain", "wind"]:
 		var p := AudioStreamPlayer.new()
 		p.stream = _wav(n)
 		p.volume_db = -80.0
@@ -62,6 +62,10 @@ func _wav(n: String) -> AudioStream:
 	return _lib[n]
 func _vol(k: String, was: float) -> float: return clampf(float(g.set_.get(k, was)), 0.0, 1.0)
 func _db(v: float) -> float: return linear_to_db(maxf(0.0001, v))
+## For sounds that go on: every new volume goes to the browser and costs time there, so only a change that somebody could hear is one.
+func _loud(p: Node, v: float) -> void:
+	var db := _db(v)
+	if absf(p.volume_db - db) > 0.25: p.volume_db = db
 
 # ---- short sounds
 func play(n: String, loud := 0.0) -> void:
@@ -114,7 +118,7 @@ func _process(dt: float) -> void:
 		if q.vol <= 0.004:
 			if p.playing: p.stop()
 			if q.want <= 0.0: q.key = ""
-		else: p.volume_db = _db(q.vol)
+		else: _loud(p, q.vol)
 	if g.park: _everywhere(dt)
 
 func _places(dt: float) -> void: # what goes on at the rides on screen
@@ -136,6 +140,10 @@ func _places(dt: float) -> void: # what goes on at the rides on screen
 		if still: continue
 		if v.cars: _train(v, l, now)
 		elif r.sort == "ride": _flat(v, l, now)
+	for d: Dig in g.park.digs.values() if g.park else []:
+		if d.job == "" or still or _knock > 0.0 or hear(d.middle()) <= 0.1: continue
+		_knock = randf_range(1.2, 2.8)
+		at("dig", d.middle(), -9.0, randf_range(0.85, 1.1))
 	if g.riding and g._seat and is_instance_valid(g._seat) and g._seat.fake: _train(g._seat, l, now)
 	l.sort_custom(func(a: Array, b: Array) -> bool: return a[2] > b[2])
 	# keep the players that already have the right sound, give the free ones to the newcomers
@@ -213,23 +221,27 @@ func _everywhere(dt: float) -> void:
 		_count = 0.6
 		_near = 0
 		var reach := (minf(g.view.win.x, g.view.win.y) / g.view.px) / g.view.tile * 0.9
-		var f := g.view.focus
+		var f := g.view.focus if not g.riding else g.view.cam.global_position
 		for q in g.park.crowd.people: if absf(q.to.x - f.x) + absf(q.to.z - f.z) < reach * 1.3: _near += 1
 	var close := clampf(g.view.tile / 40.0, 0.25, 1.1) if not g.riding else 0.5
 	var many := clampf(sqrt(_near / 90.0), 0.0, 1.15)
 	var dark := g.world.dark
 	var wet := clampf(g.park.rain * 0.1, 0.0, 1.0)
-	var want := { hum = many * 0.42 * close, birds = (1.0 - dark) * (1.0 - wet) * (0.30 - many * 0.16), crickets = dark * (1.0 - wet) * 0.22, rain = wet * 0.5 }
+	var want := { hum = many * 0.42 * close, birds = (1.0 - dark) * (1.0 - wet) * (0.30 - many * 0.16), crickets = dark * (1.0 - wet) * 0.22, rain = wet * 0.5, wind = 0.0 }
+	if g.view.real: want.wind = pow(clampf((g.view.real._pace - 1.2) / 13.0, 0.0, 1.0), 1.3) * 0.75
 	if g.speed == 0 and g.playing: want.hum *= 0.25
 	for n in want:
 		var p: AudioStreamPlayer = _air[n]
 		if p.stream == null: continue
-		var v := move_toward(float(p.get_meta("vol")), want[n] * sfx, dt * 0.35)
+		var v := move_toward(float(p.get_meta("vol")), want[n] * sfx, dt * (0.35 if n != "wind" else 1.2))
+		if n == "wind" and g.view.real:
+			var tone := snappedf(0.75 + want.wind * 0.8, 0.05)
+			if tone != p.pitch_scale: p.pitch_scale = tone
 		p.set_meta("vol", v)
 		if v < 0.003:
 			if p.playing: p.stop()
 			continue
-		p.volume_db = _db(v)
+		_loud(p, v)
 		if not p.playing: p.play(randf() * p.stream.get_length())
 	_chat -= dt
 	if _chat <= 0.0: # somebody laughs
@@ -260,7 +272,7 @@ func _music(dt: float) -> void:
 		var aim: float = (v * 0.5 * _duck * (0.55 if g.riding else 1.0)) if p == _tune else 0.0
 		var x: float = move_toward(p.get_meta("vol"), aim, dt * (0.5 if p == _tune else 0.28))
 		p.set_meta("vol", x)
-		p.volume_db = _db(x)
+		_loud(p, x)
 	if _old and _old.get_meta("vol") <= 0.001:
 		_old.queue_free()
 		_old = null

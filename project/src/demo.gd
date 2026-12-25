@@ -25,6 +25,12 @@ static func run(co: Company, big := true) -> void:
 				p.act({ a = "build", k = d.key, s = f.s, l = d.list, flip = f.flip, n = d.name })
 	p.finish_jobs(); var bits := ["lamp", "bench", "bin", "planter", "lamp", "bench"]; var n := 0
 	for r: Ride in p.rides.values(): var no := Planner.connect_ride(p, r, 1); if no != "": print(r.title, ": ", no)
+	if big and L.recipe == Land.FLAT_LAND: # a lake under the log ride, a pond in the middle and a mountain behind it all
+		for q in [["grand", 20, 7, -21, -28], ["pond", 8, 0, -5, -19], ["peak", 19, 0, -9, -47]]:
+			co.trust = true; var no := p.act(Dig.order(q[0], q[1], q[2], near.call(q[3], q[4]))); co.trust = false
+			if no != "": print(q[0], ": ", no)
+			for d: Dig in p.digs.values(): d.done_t = p.now()
+			p.finish_jobs()
 	for q: Vector3i in p.net.at.keys():
 		if (q.x * 3 + q.y * 5) % 7 == 0 and q.y < g.y - 1: p.act({ a = "extra", x = q.x, y = q.y, z = q.z, k = bits[n % bits.size()], r = R.randi() % 4 }); n += 1
 	for i in 260: # gardens beside the paths

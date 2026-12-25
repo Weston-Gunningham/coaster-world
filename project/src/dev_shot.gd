@@ -12,7 +12,7 @@ func _ready() -> void:
 	add_child(view); add_child(view.screen); view.resize(get_window().size, int(opts.get("px", "2"))); view.world.add_child(world); world.setup(view); world.attach(p)
 	view.zoom = int(opts.get("zoom", "3")); view.tile = View.ZOOMS[view.zoom]; view.quarter = int(opts.get("turn", "0")); view.yaw = 45 + 90 * view.quarter; view.focus += Vector3(float(opts.get("dx", "0")), 0, float(opts.get("dz", "-8")))
 func _process(dt: float) -> void:
-	var t := Time.get_ticks_usec(); co.park().step(dt); var t1 := Time.get_ticks_usec(); world.frame(dt); view.step(dt); ran += dt
+	Prof.start(); var t := Time.get_ticks_usec(); co.park().step(dt); var t1 := Time.get_ticks_usec(); Prof.lap("park"); world.frame(dt); view.step(dt); Prof.lap("camera"); ran += dt
 	if world.ready_ >= 1.0: frame += 1
 	if frame == 40 and opts.has("shot"): _shoot.call_deferred()
 	if frame == 39: print("step ", t1 - t, " us, view ", Time.get_ticks_usec() - t1, " us, loaded after ", ran)

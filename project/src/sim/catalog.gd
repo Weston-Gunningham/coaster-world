@@ -51,7 +51,7 @@ const SHOPS := {
 const TRACKS := {
 	junior = { name = "Ladybug Line", kind = "coaster", say = "A small, friendly coaster. Great first build.", piece = 42, base = 500, tick = 2.0, steep = 0, loops = false, tight = true, wide = false, high = 14, bank = false, cars = 4, gap = 0.56, seats = 2, keep = 14, sure = 0.985, buzz = 1.6, lift = 1.1, cols = ["#e2574f", "#ffeb9c", "#e2574f"], look = "tube", car = "bug" },
 	timber = { name = "Timberwolf", kind = "coaster", say = "Creaks, rattles and howls. A classic wooden coaster.", piece = 78, base = 1400, tick = 6.0, steep = 1, loops = false, tight = false, wide = true, high = 60, bank = true, cars = 5, gap = 0.66, seats = 4, keep = 26, sure = 0.97, buzz = 2.7, lift = 1.2, cols = ["#b98a5e", "#e2574f", "#7a2f3a"], look = "wood", car = "wagon" },
-	mine = { name = "Prospector's Folly", kind = "coaster", say = "A runaway mine train that dives in and out of the hills.", piece = 84, base = 1600, tick = 8.0, steep = 1, loops = false, tight = true, wide = true, high = 44, bank = true, cars = 5, gap = 0.6, seats = 4, keep = 26, sure = 0.97, buzz = 2.9, lift = 1.1, cols = ["#9a5a3c", "#6f7690", "#c98a4a"], look = "mine", car = "ore" },
+	mine = { name = "Prospector's Folly", kind = "coaster", say = "A runaway mine train that dives in and out of the ground.", piece = 84, base = 1600, tick = 8.0, steep = 1, loops = false, tight = true, wide = true, high = 44, bank = true, cars = 5, gap = 0.6, seats = 4, keep = 26, sure = 0.97, buzz = 2.9, lift = 1.1, cols = ["#9a5a3c", "#6f7690", "#c98a4a"], look = "mine", car = "ore" },
 	mouse = { name = "Dizzy Mouse", kind = "coaster", say = "Single cars, sharp corners, and they spin.", piece = 70, base = 1300, tick = 5.0, steep = 1, loops = false, tight = true, wide = false, high = 34, bank = false, cars = 1, gap = 0.7, seats = 4, keep = 22, sure = 0.97, buzz = 2.5, lift = 1.3, cols = ["#6cac4c", "#ffeb9c", "#d1568e"], look = "tube", car = "mouse", trains = 3 },
 	looper = { name = "Loop Hound", kind = "coaster", say = "Smooth steel with loops, corkscrews and rolls.", piece = 105, base = 2400, tick = 12.0, steep = 2, loops = true, tight = true, wide = true, high = 90, bank = true, cars = 6, gap = 0.62, seats = 4, keep = 34, sure = 0.96, buzz = 3.3, lift = 1.4, cols = ["#3f86c9", "#fff6e2", "#e2574f"], look = "steel", car = "hound" },
 	hanger = { name = "Skyhook", kind = "coaster", say = "You hang under the rail with your feet in the air.", piece = 125, base = 3200, tick = 18.0, steep = 2, loops = true, tight = false, wide = true, high = 90, bank = true, cars = 6, gap = 0.62, seats = 4, keep = 38, sure = 0.955, buzz = 3.7, lift = 1.4, cols = ["#e8a33a", "#3d3f6b", "#7a4a9c"], look = "spine", car = "hook", under = true },
@@ -86,7 +86,7 @@ const PATHS := { brick = { name = "Warm Brick", cost = 6, col = "#d08a68", pat =
 const QUEUE := { cost = 7, col = "#7fb8d8", pat = 12 }
 
 const STAFF := {
-	sweeper = { name = "Sweeper", wage = 8, hire = 60, say = "Sweeps paths and empties bins.", col = "#6cac4c" },
+	sweeper = { name = "Sweeper", wage = 8, hire = 60, say = "Sweeps paths and empties bins. They share the park out.", col = "#6cac4c" },
 	mechanic = { name = "Mechanic", wage = 14, hire = 120, say = "Checks rides and mends breakdowns.", col = "#3f86c9" },
 	performer = { name = "Performer", wage = 11, hire = 90, say = "Cheers up guests, above all the ones in long queues.", col = "#d1568e" },
 	guard = { name = "Guard", wage = 10, hire = 80, say = "Keeps troublemakers from breaking benches and bins.", col = "#3d3f6b" },

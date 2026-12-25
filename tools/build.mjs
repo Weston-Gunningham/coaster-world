@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { squeeze } from './squeeze.mjs';
+import { tune } from './tune.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), debug = args.includes('debug'), quick = args.includes('quick'), what = ['web', 'windows', 'all'].find((k) => args.includes(k)) || 'web';
@@ -23,18 +24,10 @@ if (what !== 'windows') {
   fs.mkdirSync(out, { recursive: true });
   godot('Web');
   for (const f of fs.readdirSync(path.join(ROOT, 'web'))) fs.copyFileSync(path.join(ROOT, 'web', f), path.join(out, f));
-  // Browsers keep audio worklets for https. Without one the engine would stop at start; let it play sound the plain way instead.
-  const p = path.join(out, 'index.js');
-  let s = fs.readFileSync(p, 'utf8');
-  const swap = (from, to) => {
-    const n = s.match(new RegExp(from, 'g'))?.length;
-    if (n !== 1) { console.error('Engine changed: expected one match for', from, 'and found', n || 0); process.exit(1); }
-    s = s.replace(new RegExp(from), to);
-  };
-  swap('audioPositionWorkletPromise\\s*=\\s*ctx\\.audioWorklet\\.addModule\\(path\\)', () => 'audioPositionWorkletPromise=ctx.audioWorklet?ctx.audioWorklet.addModule(path):Promise.resolve()');
-  swap('this\\._source\\.connect\\(this\\.getPositionWorklet\\(\\)\\)', () => '(GodotAudio.ctx.audioWorklet&&this._source.connect(this.getPositionWorklet()))');
-  fs.writeFileSync(p, s);
-  fs.writeFileSync(path.join(out, 'build.json'), JSON.stringify({ debug: debug || quick }) + '\n');
+  tune(out);
+  const game = Number(fs.readFileSync(path.join(ROOT, 'project/src/net/net.gd'), 'utf8').match(/^const GAME := (\d+)/m)?.[1]);
+  if (!game) { console.error('net.gd does not say which game this is (const GAME)'); process.exit(1); }
+  fs.writeFileSync(path.join(out, 'build.json'), JSON.stringify({ debug: debug || quick, game }) + '\n'); // the server lets in only this game and newer ones
   const total = squeeze(out, !debug && !quick);
   console.log(`web built in ${((Date.now() - t) / 1000).toFixed(0)} s${total ? `, download ${(total / 1048576).toFixed(1)} MB` : ''}`);
 }

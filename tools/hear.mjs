@@ -13,6 +13,7 @@ function load(n) { // finds the pieces of any 16-bit wav and adds its two ears t
   }
   throw new Error('no sound in ' + n);
 }
+if (!process.argv[2]?.endsWith('.png') || !process.argv[3]) { console.log('node tools/hear.mjs out.png a b c   (first the picture to write, then names from project/audio)'); process.exit(1); } // it once wrote its picture over a sound
 const [out, ...names] = process.argv.slice(2), W = 900, H = 110, pic = new Img(W, (H + 26) * names.length);
 names.forEach((n, row) => {
   const [a, sr] = load(n), len = a.length;

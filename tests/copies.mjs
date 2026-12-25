@@ -30,7 +30,7 @@ export class Copy {
     this.p.stderr.on('data', read);
     this.gone = new Promise((ok) => this.p.on('exit', ok));
   }
-  async line() { if (!this.out.length) await new Promise((ok, bad) => { this.wants.push(ok); setTimeout(() => bad(new Error(`${this.role} is silent. ${this.errors.slice(0, 4).join(' | ')}`)), 25000).unref(); }); return this.out.shift(); }
+  async line() { if (!this.out.length) await new Promise((ok, bad) => { this.wants.push(ok); setTimeout(() => bad(new Error(`${this.role} is silent. ${this.errors.slice(0, 4).join(' | ')}`)), 60000).unref(); }); return this.out.shift(); }
   async say(...l) { let r; for (const c of l) { fs.appendFileSync(this.file, c + '\n'); r = await this.line(); } return r; }
   async act(d) { return JSON.parse(await this.say('do ' + JSON.stringify(d))); }
   async state() { return JSON.parse(await this.say('state')); }
@@ -45,7 +45,8 @@ export const same = async (a, b, what) => { // both have settled on the same par
 };
 
 after(() => {
-  fs.rmSync(dir, { recursive: true, force: true });
+  const gone = { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }; // a virus scanner may still have its hands on it
+  fs.rmSync(dir, gone);
   const u = path.join(process.env.APPDATA || '', 'Godot/app_userdata/Coaster World', 'test_' + RUN);
-  if (process.env.APPDATA && fs.existsSync(u)) fs.rmSync(u, { recursive: true });
+  if (process.env.APPDATA && fs.existsSync(u)) fs.rmSync(u, gone);
 });

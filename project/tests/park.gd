@@ -43,6 +43,9 @@ func _init() -> void:
 	ok("scenery", p.act({ a = "decor", k = "fountain", x = g.x + 5, y = g.y - 20 }) == ""); ok("no double", p.act({ a = "decor", k = "fountain", x = g.x + 5, y = g.y - 20 }) != ""); ok("bench", p.act({ a = "extra", k = "bench", x = g.x, y = g.y - 7, z = lv, r = 0 }) == "")
 	# taking things away
 	ok("unpath", p.act({ a = "unpath", x = g.x, y = g.y - 9, z = lv }) == ""); run(p, 20.0); ok("scrap", p.act({ a = "scrap", id = r.id }) == ""); run(p, 30.0); print("  after the cut: guests ", p.crowd.count, " modes ", _modes(p))
+	# goals: a lake and a hill stand beside the three, so that nobody who wants neither is held up
+	var three := co.goals().map(func(q: Dictionary) -> String: return q.id); ok("three goals", three.size() == 3 and not three.has("lake") and not three.has("hill"), str(three)); ok("two extras", co.extras().map(func(q: Dictionary) -> String: return q.id) == ["lake", "hill"])
+	ok("no lake yet", p.act({ a = "co", do = "goal", id = "lake" }) != ""); co.did("dig", "lake"); var purse := co.cash; ok("collected", p.act({ a = "co", do = "goal", id = "lake" }) == "" and co.cash == purse + 1500.0 and co.extras().size() == 1)
 	print("BAD " if bad else "ALL GOOD ", bad); quit()
 func _modes(p: Park) -> Dictionary:
 	var m := {}

@@ -216,6 +216,11 @@ class Scroller extends ScrollContainer:
 		none.content_margin_right = 2
 		bar.add_theme_stylebox_override("scroll", none)
 		for q in ["grabber", "grabber_highlight", "grabber_pressed"]: bar.add_theme_stylebox_override(q, UI.box("grab", 0, 0, 0, 0))
+	func _notification(what: int) -> void: # put away, perhaps in the middle of a push: then the push is over, or no button would work any more
+		if what == NOTIFICATION_EXIT_TREE or (what == NOTIFICATION_VISIBILITY_CHANGED and not is_visible_in_tree()):
+			slid = false
+			_down = false
+			_speed = 0.0
 	func _input(e: InputEvent) -> void:
 		if not is_visible_in_tree(): return
 		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
@@ -331,7 +336,7 @@ class Face extends Control:
 		var s: Dictionary = info.sizes[big]
 		if _mat == null:
 			_mat = ShaderMaterial.new()
-			_mat.shader = load("res://shaders/face.gdshader")
+			_mat.shader = Paints.of("face")
 			_mat.set_shader_parameter("sheet", load("res://art/people.png"))
 			_mat.set_shader_parameter("skins", PeopleView.v3(Guest.SKINS))
 			_mat.set_shader_parameter("hairs", PeopleView.v3(Guest.HAIRS))

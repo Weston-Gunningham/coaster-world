@@ -139,6 +139,7 @@ func _track(k: String) -> Vector3:
 		var seats: Array = c.car.seats
 		var spare: int = 1 if c.car.get("empty_lead", false) else 0
 		for i in c.lead.instance_count: c.lead.set_instance_transform(i, RideView.AWAY)
+		c.riders.visible_instance_count = -1
 		for i in cars:
 			var s: float = top - i * float(r.def.gap)
 			var x: Transform3D = c.place(s) if s > 0.0 else RideView.AWAY

@@ -3,6 +3,7 @@ extends Node
 ## Sharing a park through the server. One game keeps the clock and the money (the keeper). Everybody's actions go round through the server, which
 ## numbers them. The others let their own crowd walk about and are told the numbers. What is said on the line is described in ONLINE.md.
 
+const GAME := 2                   # which game this is. One more when an older one could not play along: it would build something else from the same action. The build writes it beside the page (build.json), where the server reads it
 const BEAT := 1.5                 # seconds between two reports of the keeper
 const BIG := 6 * 1024 * 1024
 const PATIENCE := 100.0           # seconds to wait for a server. A free one sleeps when nobody plays and needs about a minute to wake up
@@ -35,6 +36,13 @@ var _seen := 0                    # number of the last action we heard of
 var _mine := 0                    # number of our own last action
 var _k := 0
 var _sent: Array = []             # ours, without a number yet: [k, action]
+var _did: Array = []              # the last things we did in this park: { i = which of ours it is, k, d = the action }, for a copy of it that lacks some
+var _did_new := false             # and the disk does not have them all
+var _shared := false              # the park that is being played has a code, even when the line is given up
+var _local := {}                  # our own copy of a park that is being opened
+var _asking := false              # we said that we are back, and wait for what we have missed
+var _down := 0.0                  # until when our copy was the newest, once the line is dead
+var _apart := false               # what is built without a line gets numbers far from those that others give away meanwhile
 var _fresh_line := false
 var _syncing := 0.0
 var _odd := 0                     # reports in a row that do not match our park
@@ -48,6 +56,7 @@ var _since := 0.0                 # how long this state has lasted
 var _gone := 0.0                  # how long we slept
 var _kept := 0.0                  # when the server last got the whole park
 var _cb: JavaScriptObject = null
+var _told_old := false            # that the page is older than the server
 
 func setup(game: Game) -> Net:
 	g = game
@@ -70,6 +79,14 @@ func name_() -> String:
 		g.set_.name = "%s %s" % [NAMES[0][randi() % 8], NAMES[1][randi() % 8]]
 		g.keep_options()
 	return str(g.set_.name)
+
+## This device: random letters, for counting who did how much.
+func hand() -> String:
+	if str(g.set_.get("hand", "")).length() != 8:
+		g.set_.hand = ""
+		for i in 8: g.set_.hand += LETTERS[randi() % LETTERS.length()]
+		g.keep_options()
+	return g.set_.hand
 
 # ================================================================ getting in
 ## A code in the address of the page. A link that was cut short on its way here is told apart from none at all.
@@ -96,8 +113,9 @@ func share() -> void:
 	error = ""
 	g.co.saved = g.co.now()
 	_slot = g.slot
+	_did = []
 	_go("busy")
-	_open({ t = "make", name = name_(), info = _info() }, Save.to_bytes(g.co))
+	_open({ t = "make", v = GAME, name = name_(), info = _info(), id = hand(), hands = g.co.hands }, Save.to_bytes(g.co))
 func join(c: String) -> void:
 	c = clean(c)
 	if c.length() != 8:
@@ -117,9 +135,16 @@ func _start(c: String, l: String, id: String) -> void:
 	code = c
 	look = l
 	_go("busy")
-	var have := roundi(float(Save.info(id).get("saved", 0)) * 1000.0) if id != "" else 0
-	_open({ t = "join", code = c, look = l, name = name_(), have = have })
-	if g.title_: g.title_.wait("Opening %s..." % (str(Save.info(id).get("title", "the park")) if id != "" else "the shared park"))
+	_local = Save.read(id) if id != "" else {}
+	_did = Save.deeds(id) if id != "" else []
+	for e: Dictionary in _did: # the numbers that the server knew them by are over
+		_k += 1
+		e.k = _k
+	var q := Save.info(id) if id != "" else {}
+	var m := { t = "join", v = GAME, code = c, look = l, name = name_(), id = hand(), have = roundi(float(q.get("until", q.get("saved", 0))) * 1000.0) if not _local.is_empty() else 0 }
+	if _local.has("hands"): m.hands = _local.hands
+	_open(m)
+	if g.title_: g.title_.wait("Opening %s..." % str(q.get("title", "the shared park")))
 func give_up() -> void:
 	_hang_up()
 	_reset()
@@ -167,7 +192,7 @@ func _fail(t: String) -> void:
 func _copy(id: String) -> void:
 	var o := Save.read(id)
 	if o.is_empty(): return
-	o.title = UiText.clean(str(o.title) + " (copy)", 28)
+	o.title = UiText.clean(str(o.title), 21) + " (copy)"
 	await g.ground_of(o)
 	g.resume(o, Save.fresh())
 	g.save()
@@ -176,14 +201,17 @@ var _hold := false # the ground is being made: whatever comes in meanwhile waits
 func _enter(b: PackedByteArray) -> void:
 	var m := _in
 	_in = {}
+	_asking = false
 	var first := state == "busy"
+	var made: bool = first and _want.t == "make"
+	var came := not b.is_empty() # a whole park, and not only what we have missed
 	var o := {}
-	if not b.is_empty():
+	if came:
 		o = Save.from_bytes(b)
 		if o.is_empty():
 			_fail("The shared park could not be read.")
 			return
-	elif first and _want.t != "make" and _slot != "": o = Save.read(_slot)
+	elif first and not made: o = _local
 	if not o.is_empty():
 		var line := _ws
 		_hold = true
@@ -199,33 +227,87 @@ func _enter(b: PackedByteArray) -> void:
 	_go("on")
 	_syncing = 0.0
 	_odd = 0
+	var had := _seen
 	_seen = int(m.n)
 	_mine = 0
 	_kept = Time.get_ticks_msec() / 1000.0
 	opening = false
-	if first and _want.t == "make": Save.note(_slot, { code = code, look = look })
+	var mine := {} # what we had until now
+	var paid := {}
+	if made: Save.note(_slot, { code = code, look = look })
 	elif first:
 		if _slot == "" and not seeing: _slot = Save.fresh()
 		_keeper = int(m.keeper)
+		if came: mine = _local
 		g.resume(o, "" if seeing else _slot, seeing)
-		if not seeing: g.save()
-	elif not o.is_empty(): g.refresh(o)
+	elif came:
+		mine = g.co.pack()
+		paid = g.refresh(o)
+	_local = {}
+	_shared = not seeing
 	g.co.skew = skew
 	_who(m)
 	for e in m.acts:
-		if int(e.f) == _me and _drop_sent(int(e.k)): continue
-		_do(e.d, int(e.f), not first)
-	if _fresh_line: # what we did while the line was down
-		for e in _sent:
-			if not o.is_empty(): _do(e[1], _me, false)
-			_say({ t = "act", k = e[0], d = e[1] })
+		if not came and (int(e.n) <= had or (int(e.f) == _me and _drop_sent(int(e.k)))): continue # we know that, or did it ourselves
+		_do(e.d, str(e.get("h", "")), int(e.f), not first)
+	var fits := true
+	if came and not seeing: fits = _redo(o, mine)
+	elif _fresh_line: for e in _sent: _say({ t = "act", k = e[0], d = e[1] }) # what we did while the line was down
 	_fresh_line = false
 	g.speed = int(m.pace)
 	_address(look if seeing else code)
-	if _gone > 0.0: # we were asleep: did somebody else keep the clock?
-		if keeps(): g.welcome(g.co.woke(_gone))
-		elif o.is_empty() and _gone > 20.0: _sync()
-		_gone = 0.0
+	if keeps() and not paid.is_empty(): g.welcome(paid)
+	elif _gone > 0.0 and not came: # we were asleep: did somebody else keep the clock?
+		if not keeps(): _sync()
+		elif g.speed > 0: g.welcome(g.co.woke(_gone))
+	_gone = 0.0
+	if seeing or made: return
+	# Nothing that somebody has built is ever let go. What the shared park lacks of our copy stays beside it.
+	if came and not mine.is_empty() and (not fits or _lacks(mine, o)): _two(Save.aside(mine))
+	if came or first: g.save()
+## A park has come from the server. Does again what we did and it lacks. False when something of that has no place any more.
+func _redo(o: Dictionary, mine: Dictionary) -> bool:
+	if not o.has("hands"): # from a game that did not count yet: only what the server has not confirmed is sure to be missing
+		if _fresh_line:
+			for e in _sent:
+				_do(e[1], "", _me, false)
+				_say({ t = "act", k = e[0], d = e[1] })
+		g.co.hands = (mine.get("hands", {}) as Dictionary).duplicate()
+		return true
+	var fits := true
+	var got := int(g.co.hands.get(hand(), 0))
+	var now := {} # things that have another number now, because somebody else has given theirs away
+	if _fresh_line: _sent = []
+	for e: Dictionary in _did:
+		if int(e.i) <= got: continue
+		var d: Dictionary = e.d
+		var a := str(d.a)
+		var n := int(d.get("i", 0)) if a in ["build", "decor", "hire", "dig"] else 0
+		if n and (g.park.rides.has(n) or g.park.digs.has(n) or g.park.decor.has(n) or g.park.staff.any(func(q: Dictionary) -> bool: return q.id == n)):
+			d.i = g.park.free_id(maxi(0, _me))
+			now[n] = d.i
+		if a != "co" and d.has("id"): d.id = now.get(int(d.id), int(d.id))
+		if a == "co" and str(d.get("do", "")) == "unprint": d.do = "" # the list of plans may be another one
+		if _do(d, hand(), _me, false) != "" and a in ["build", "decor", "path", "queue", "move", "extra", "shape", "water", "dig"]:
+			if not e.has("lost"): fits = false # once is enough: the version that has it was kept then
+			e.lost = true
+			if n: now[n] = -1
+		e.i = int(g.co.hands[hand()])
+		_did_new = true
+		if _fresh_line:
+			_sent.append([e.k, d])
+			_say({ t = "act", k = e.k, d = d })
+	return fits
+## Does the park that we are in now lack something of the copy that we had?
+func _lacks(mine: Dictionary, o: Dictionary) -> bool:
+	if not mine.has("hands") or not o.has("hands"): return state == "on" and float(mine.get("played", 0)) > float(o.get("played", 0)) + 60.0 and _did.is_empty()
+	for d in mine.hands: if int(g.co.hands.get(d, 0)) < int(mine.hands[d]): return true
+	return false
+func _two(name_of: String) -> void:
+	if name_of == "": return
+	var was := g.co
+	while g.hud.modal and g.co == was: await get_tree().process_frame
+	if g.playing: g.hud.ask("Two versions of this park", UI.text("Somebody else has gone on with this park while yours had no connection, and not everything fits into one. This is the shared one. Your own version is on the first screen, under Your parks. It is called %s." % name_of, "text", UI.INK, true), [["Good", "green"]])
 func _drop_sent(k: int) -> bool:
 	for i in _sent.size():
 		if _sent[i][0] == k:
@@ -237,6 +319,9 @@ func _address(c: String) -> void: # so that loading the page again leads back he
 
 # ================================================================ leaving
 func leave() -> void:
+	_did = []
+	_did_new = false
+	_shared = false
 	if state == "off": return
 	if state == "on":
 		if keeps() and not seeing: _snap()
@@ -264,7 +349,9 @@ func _reset() -> void:
 	_keeper = -1
 	_in = {}
 	_slot = ""
+	_local = {}
 	_gone = 0.0
+	_asking = false
 	_syncing = 0.0
 	if g.co: g.co.puppet = false
 func _cut() -> void: # the line went dead
@@ -275,15 +362,17 @@ func _cut() -> void: # the line went dead
 			elif OS.has_feature("web") and not bool(JavaScriptBridge.eval("navigator.onLine", true)): _fail("The server cannot be reached, because this device is offline.")
 			else: _again = 2.0
 		"on":
+			_down = _until() + 3.1 # the server takes a copy for newer only from three seconds on
+			_apart = true
 			_go("lost")
+			_asking = false
 			_again = 0.4
 			_syncing = 0.0
 		"lost": _again = minf(5.0, 1.0 + _tries * 0.8)
 func _back() -> void: # try to pick the line up again
 	_tries += 1
 	if state == "lost":
-		var fresh := keeps() or alone()
-		_want = { t = "join", code = look if seeing else code, look = look, name = name_(), epoch = _epoch, since = _seen, me = _me, have = roundi(g.co.now() * 1000.0) - (0 if keeps() else 2000) if fresh else 0 }
+		_want = { t = "join", v = GAME, code = look if seeing else code, look = look, name = name_(), id = hand(), epoch = _epoch, since = _seen, me = _me, have = 0 if seeing else roundi(_down * 1000.0), hands = g.co.hands }
 		_bring = PackedByteArray()
 	_ring()
 
@@ -333,18 +422,18 @@ func _hear(m: Dictionary) -> void:
 		"no": _refused(str(m.why))
 		"yours": # ours is the newest
 			_sent = []
-			if state == "busy": _send_state(FileAccess.get_file_as_bytes("%s/%s.park" % [Save.DIR, _slot]), Save.info(_slot))
+			if state == "busy": _send_state(Save.file(_slot), Save.info(_slot), _local.get("hands"))
 			else: _snap()
 		"snap?": _snap()
 		"act":
 			_seen = int(m.n)
-			if m.d is Dictionary and m.d.get("a") == "co" and m.d.get("do") in ["go", "site"]: # they take us to another park
+			if m.d is Dictionary and m.d.get("a") == "co" and m.d.get("do") in ["go", "site", "flat"]: # they take us to another park, or this one gets other land
 				var line := _ws
 				_hold = true
 				await g.ground_for(m.d)
 				_hold = false
 				if _ws != line: return
-			_do(m.d, int(m.f), true)
+			_do(m.d, str(m.get("h", "")), int(m.f), true)
 		"ack":
 			_seen = int(m.n)
 			_mine = _seen
@@ -354,13 +443,34 @@ func _hear(m: Dictionary) -> void:
 		"pace":
 			g.speed = int(m.v)
 			g.hud.toast("%s %s." % [_name_of(int(m.f)), "stopped the clock" if g.speed == 0 else ("started the clock again" if g.speed == 1 else "made time go faster")], "i_bell")
-		"wake": _say({ t = "back", since = _seen })
+		"wake": _ask_back()
 func _refused(why: String) -> void:
+	if why == "old":
+		_outdated()
+		return
+	if state == "lost" and why != "missing": # that may pass, and the game goes on meanwhile
+		_hang_up()
+		_again = 8.0
+		return
 	match why:
 		"full": _fail("Eight people are in this park already. Try again later.")
 		"often": _fail("That was a lot of tries. Wait a few minutes.")
 		"missing": _fail("There is no park behind this code right now. Check the code, or ask whoever sent it to open the park once.")
 		_: _fail("The server had a problem. Try again in a moment.")
+
+## The page still holds an older game than the server. What was built stays on this device, and the newer game joins it in.
+func _outdated() -> void:
+	var web := OS.has_feature("web")
+	if state == "busy": _fail("Coaster World has been updated.")
+	else: # we were playing together. One goes on alone, and the line is not tried again
+		_hang_up()
+		_again = INF
+		if _told_old: return
+	_told_old = true
+	if not web:
+		g.hud.ask("There is a newer Coaster World", UI.text("Playing together needs the newest version of the game. This copy goes on without a connection, and nothing gets lost.", "text", UI.INK, true), [["All right", "green", func() -> void: pass]])
+		return
+	g.hud.ask("Coaster World has been updated", UI.text("Load the page again to go on playing together. Everything you have built is kept.", "text", UI.INK, true), [["Load it again", "green", g.reload], ["Later", "paper", func() -> void: pass]])
 
 func _who(m: Dictionary) -> void:
 	var was := people
@@ -388,27 +498,44 @@ func blocked() -> String:
 ## Before an action is done here: numbers and names that must be the same for everybody.
 func stamp(m: Dictionary) -> void:
 	if state != "on" and state != "lost": return
+	if state == "lost" and _apart:
+		g.park.next += 8 * (1 + randi() % 20000)
+		_apart = false
 	match str(m.a):
 		"build":
 			m.i = g.park.free_id(maxi(0, _me))
 			if str(m.get("n", "")) == "": m.n = g.park._fresh_name(str(Catalog.find(str(m.k)).name))
 		"decor": m.i = g.park.free_id(maxi(0, _me))
+		"dig":
+			if not m.has("id"):
+				m.i = g.park.free_id(maxi(0, _me))
+				if str(m.get("n", "")) == "": m.n = g.park._dig_name("", str(m.k))
 		"hire":
 			m.i = g.park.free_id(maxi(0, _me))
 			m.n = Guest.FIRST[randi() % Guest.FIRST.size()]
 func acted(m: Dictionary) -> void:
-	if seeing or (state != "on" and state != "lost"): return
+	if g.co.visit: return
+	_count(hand())
+	if not _shared: return
 	_k += 1
-	_sent.append([_k, m.duplicate()])
+	var d := m.duplicate()
+	_did.append({ i = int(g.co.hands[hand()]), k = _k, d = d })
+	if _did.size() > 800: _did.pop_front()
+	_did_new = true
+	if state != "on" and state != "lost": return
+	_sent.append([_k, d])
 	if state == "on": _say({ t = "act", k = _k, d = m })
 	elif _sent.size() > 800: _sent.pop_front()
+func _count(who: String) -> void: if who != "": g.co.hands[who] = int(g.co.hands.get(who, 0)) + 1
 func pace(n: int) -> void: if state == "on" and not seeing: _say({ t = "pace", v = n })
-func _do(d: Variant, from: int, show: bool) -> void: # somebody else did this
-	if not d is Dictionary or not d.has("a"): return
+func _do(d: Variant, who: String, from: int, show: bool) -> String: # somebody else did this, or we did it before
+	if not d is Dictionary or not d.has("a"): return "" # the server has only gone on counting
+	_count(who) # even if it has no effect: it counts for everybody alike
 	g.co.trust = true
 	var why := g.park.act(d)
 	g.co.trust = false
 	if show and from != _me and why == "": g.told(d, _name_of(from))
+	return why
 
 # ================================================================ one keeps the clock, the others are told
 func _report(dt: float) -> void:
@@ -478,14 +605,25 @@ func nudge() -> float: return clampf(1.0 + _lag * 0.25, 0.25, 6.0) if g.co.puppe
 func _info() -> Dictionary: return { title = g.co.title, rank = g.co.rank, parks = g.co.parks.size(), guests = g.co.guests_all(), free = g.co.free }
 func _snap() -> void:
 	g.co.saved = g.co.now()
-	_send_state(Save.to_bytes(g.co), _info())
-func _send_state(b: PackedByteArray, info: Dictionary) -> void:
-	_say({ t = "snap", n = _seen, info = info })
+	_send_state(Save.to_bytes(g.co), _info(), g.co.hands)
+func _send_state(b: PackedByteArray, info: Dictionary, hands: Variant) -> void:
+	var m := { t = "snap", n = _seen, info = info }
+	if hands is Dictionary: m.hands = hands
+	_say(m)
 	if _ws: _ws.send(b, WebSocketPeer.WRITE_MODE_BINARY)
 	_kept = Time.get_ticks_msec() / 1000.0
-## The game has just been saved on this device.
-func saved(b: PackedByteArray) -> void:
-	if state == "on" and keeps() and not seeing: _send_state(b, _info())
+## The game has just been saved on this device. The server knows every action since it last got a whole park, so that does not have to be often.
+func saved(b: PackedByteArray, leaving := false) -> void:
+	if state == "on" and keeps() and not seeing and not _asking and _gone == 0.0 and (leaving or Time.get_ticks_msec() / 1000.0 - _kept > 20.0): _send_state(b, _info(), g.co.hands)
+## What belongs to a shared park that is saved on this device.
+func about() -> Dictionary: return { code = code, look = look, until = _until() } if state == "on" or state == "lost" else {}
+## Until when nobody can have a newer copy than ours. While the line is dead, or we sleep, others may go on with the park.
+func _until() -> float: return _down if state == "lost" else g.co.now() - _gone
+## What we did lately, for the disk. Nothing when it has all that already.
+func deeds() -> PackedByteArray:
+	if not _did_new or not _shared: return PackedByteArray()
+	_did_new = false
+	return var_to_bytes(_did).compress(FileAccess.COMPRESSION_DEFLATE)
 ## The program is about to close: give the last words time to leave.
 func flush() -> void:
 	if _ws == null or state != "on": return
@@ -497,12 +635,17 @@ func flush() -> void:
 # ================================================================ sleeping
 func _hidden(on: bool) -> void:
 	if on:
-		if g.playing: g.save()
+		if g.playing: g.save(true)
+		_asking = false
 		if state == "on": _say({ t = "away" })
-	elif state == "on": _say({ t = "back", since = _seen })
+	else: _ask_back()
 func woke(gap: float) -> void:
-	_gone = gap
-	if state == "on": _say({ t = "back", since = _seen })
+	_gone += gap
+	_ask_back()
+func _ask_back() -> void:
+	if state != "on" or _asking: return
+	_asking = true
+	_say({ t = "back", since = _seen })
 
 # ================================================================ for the menus
 func status() -> String:

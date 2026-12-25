@@ -5,7 +5,7 @@ extends RefCounted
 static var _cache := {}
 
 static func plant(id: int, variant := 0) -> Kit:
-	var key := id * 8 + variant
+	var key := id * 8 + variant + (1024 if Kit.fine else 0)
 	if not _cache.has(key): _cache[key] = _grow(id, variant)
 	return _cache[key]
 

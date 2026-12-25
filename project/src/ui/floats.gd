@@ -36,6 +36,10 @@ func _name_tag() -> void:
 		elif r.gate < 0: more = "No path to it"
 		elif r.sort == "shop": more = "%d sold today" % r.today if r.def.pay > 0 else "%d visits today" % r.today
 		else: more = "%.1f fun, %s" % [r.fun(), "nobody waiting" if r.queue.is_empty() else "%d waiting" % r.queue.size()]
+	elif q.has("tile") and not q.has("path") and g.park.dig_at(q.tile):
+		var d := g.park.dig_at(q.tile)
+		name_ = d.title
+		more = "%s to go" % UiText.time(d.left(g.park.now())) if d.job != "" else "%s of %s" % [UiText.plural(d.size(), "tile"), "water" if d.kind == "lake" else "hill"]
 	elif q.has("guest") and is_instance_valid(q.guest):
 		name_ = (q.guest as Guest).name
 		if q.guest.kind != "": more = str(Catalog.STAFF[q.guest.kind].name)
@@ -50,6 +54,16 @@ func _name_tag() -> void:
 	draw_string(f, at + Vector2(6, 10), name_, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, UI.CREAM)
 	if more != "": draw_string(small, at + Vector2(6, 19), more, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color("#f2bc52"))
 
+func _work(p: Vector2, much: float, left: float, job: String) -> void: # how far a crew is
+	var w := 38.0
+	var a := (p - Vector2(w * 0.5, 9)).round()
+	draw_style_box(UI.box("bar", 0, 0, 0, 0), Rect2(a, Vector2(w, 7)))
+	var n := roundf((w - 2) * much)
+	if n >= 2: draw_style_box(UI.box("fill_" + ("gold" if job == "new" else "blue"), 0, 0, 0, 0), Rect2(a + Vector2(1, 1), Vector2(n, 5)))
+	var t := UiText.time(left)
+	var tw := (UI.fonts.bold as Font).get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x
+	_letters(p + Vector2(6, -11), t, UI.CREAM)
+	draw_texture(UI.tex("i_crew"), (p + Vector2(-6 - tw * 0.5, -21)).round())
 func _draw() -> void:
 	if g.park == null or g.riding or hud.hidden_: return
 	var now := g.park.now()
@@ -61,21 +75,16 @@ func _draw() -> void:
 		var top := r.middle() + Vector3(0, minf(v.tall, 5.0) + 0.3, 0) if r.sort != "track" else r.mouth() + Vector3(0, 1.6, 0)
 		var p := _spot(top)
 		if not area.has_point(p): continue
-		if r.job != "":
-			var w := 38.0
-			var a := (p - Vector2(w * 0.5, 9)).round()
-			draw_style_box(UI.box("bar", 0, 0, 0, 0), Rect2(a, Vector2(w, 7)))
-			var n := roundf((w - 2) * r.progress(now))
-			if n >= 2: draw_style_box(UI.box("fill_" + ("gold" if r.job == "new" else "blue"), 0, 0, 0, 0), Rect2(a + Vector2(1, 1), Vector2(n, 5)))
-			var t := UiText.time(r.left(now))
-			var tw := (UI.fonts.bold as Font).get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x
-			_letters(p + Vector2(6, -11), t, UI.CREAM)
-			draw_texture(UI.tex("i_crew"), (p + Vector2(-6 - tw * 0.5, -21)).round())
+		if r.job != "": _work(p, r.progress(now), r.left(now), r.job)
 		elif r.broken:
 			draw_texture(UI.tex("i_wrench"), (p - Vector2(5, 14 + absf(sin(now * 4.0)) * 3.0)).round())
 		elif r.built and r.open and r.gate < 0 and not small:
 			draw_texture(UI.tex("i_warn"), (p - Vector2(5, 14)).round())
 			_letters(p - Vector2(0, 16), "No path", UI.CREAM, "text")
+	for d: Dig in g.park.digs.values():
+		if d.job == "": continue
+		var p := _spot(d.middle() + Vector3(0, 1.0, 0))
+		if area.has_point(p): _work(p, d.progress(now), d.left(now), d.job)
 	for q in notes:
 		var p := _spot(q[0])
 		if area.has_point(p): _letters(p, q[1], q[2])

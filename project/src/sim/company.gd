@@ -17,7 +17,7 @@ const RANKS := [
 	{ name = "World Franchise", say = "Children in other countries draw your coasters.", parks = 6, each = 3.6, all = 1800, cash = 200000, hammers = 25 },
 ]
 # where parks can be. rank: needed before you can buy it
-const SITES := { meadow = { cost = 0, rank = 0, say = "Green hills and a slow river. A fine place to begin." }, maple = { cost = 30000, rank = 2, say = "Red woods, rolling ground, autumn all year." }, coast = { cost = 60000, rank = 2, say = "Warm islands and shallow water. Made for water rides." }, mesa = { cost = 110000, rank = 4, say = "Flat-topped rock and big skies. Mine trains feel at home." }, alpine = { cost = 200000, rank = 5, say = "Steep, white and dramatic. Every coaster gets a mountain." }, ember = { cost = 360000, rank = 5, say = "Black sand round an old volcano. Not for the timid." } }
+const SITES := { meadow = { cost = 0, rank = 0, say = "Soft meadows and groves of old trees. A fine place to begin." }, maple = { cost = 30000, rank = 2, say = "Red woods and golden grass. Autumn all year." }, coast = { cost = 60000, rank = 2, say = "Warm sand, palms and a sea breeze. Made for water rides." }, mesa = { cost = 110000, rank = 4, say = "Red earth, cactus and big skies. Mine trains feel at home." }, alpine = { cost = 200000, rank = 5, say = "White, bright and quiet, until the coasters come." }, ember = { cost = 360000, rank = 5, say = "Purple ash round an old volcano. Not for the timid." } }
 # once you are a franchise, others pay to use your name
 const PARTNERS := [["Harbor City", 60000, 5400, 260], ["Lake Pellworm", 90000, 9000, 390], ["Old Quarry Town", 130000, 14400, 560], ["Sunset Strip", 190000, 21600, 810], ["Northgate", 280000, 28800, 1180], ["Isla Bonanza", 400000, 43200, 1650]]
 
@@ -35,10 +35,12 @@ const GOALS := [
 	{ id = "g60", text = "Have 60 guests at once", what = "guests", n = 60, cash = 1200, hammers = 1 },
 	{ id = "mechanic", text = "Hire a mechanic", what = "hire", key = "mechanic", n = 1, cash = 400 },
 	{ id = "land", text = "Buy another plot of land", what = "land", n = 1, cash = 800, hammers = 1 },
+	{ id = "lake", text = "Build a lake of your own", what = "dig", key = "lake", n = 1, cash = 1500, hammers = 2, extra = true },
 	{ id = "up1", text = "Upgrade a ride", what = "upgrade", n = 1, cash = 800, hammers = 1 },
 	{ id = "stars2", text = "Reach 2 stars", what = "stars", n = 2, cash = 1500, hammers = 2 },
 	{ id = "water1", text = "Open a water ride", what = "open", sort = "water", n = 1, cash = 1500, hammers = 2 },
 	{ id = "rides8", text = "Run 8 rides in one park", what = "rides", n = 8, cash = 2000, hammers = 2 },
+	{ id = "hill", text = "Build a hill", what = "dig", key = "hill", n = 1, cash = 1500, hammers = 1, extra = true },
 	{ id = "g130", text = "Have 130 guests at once", what = "guests", n = 130, cash = 2500, hammers = 2 },
 	{ id = "buzz6", text = "Open a coaster with 6 fun or more", what = "fun", n = 6, cash = 3000, hammers = 3 },
 	{ id = "ad", text = "Run an advert", what = "ad", n = 1, cash = 600 },
@@ -75,6 +77,7 @@ var skew := 0.0               # how far this device's clock is from the server's
 var code := ""                # share code, once it is online
 var visit := false            # just looking round somebody's park
 var played := 0.0
+var hands := {}                # device -> how much it has done here. Tells which of two copies of a shared park holds everything of the other
 # playing together: one copy keeps the money and the clock, the others only show the crowd and are told the numbers
 var puppet := false
 var trust := false           # doing what somebody else has already been allowed to do
@@ -84,9 +87,9 @@ func park() -> Park: return parks.get(here) as Park
 func begin(name: String, play_free: bool, seed_no := 0) -> void:
 	title = name; free = play_free; started = now(); saved = started; cash = 12000.0 if not free else 1000000.0
 	open_site("meadow", seed_no if seed_no else randi() % 90000 + 7, name)
-func open_site(site: String, seed_no: int, name: String) -> Park:
+func open_site(site: String, seed_no: int, name: String, recipe := Land.FLAT_LAND) -> Park:
 	var p := Park.new(); var key := site
-	parks[key] = p; p.begin(self, key, site, seed_no, name); here = key; return p
+	parks[key] = p; p.begin(self, key, site, seed_no, name, recipe); here = key; return p
 
 func known(k: String) -> bool: return free or trust or k in Catalog.START or unlocked.has(k)
 func pace() -> float: return 0.0 if free else 1.0
@@ -94,9 +97,9 @@ func fame() -> float: return 1.0 + rank * 0.06
 func each_ride(f: Callable) -> void:
 	for p in parks.values():
 		if p is Park:
-			for r in p.rides.values(): f.call(r.job, r.done_t)
+			for r in p.rides.values() + p.digs.values(): f.call(r.job, r.done_t)
 		else:
-			for r in p.rides: f.call(str(r.job), float(r.done))
+			for r in p.rides + p.get("digs", []): f.call(str(r.job), float(r.done))
 func crews_busy() -> int: var n := [0]; each_ride(func(job: String, done: float) -> void: if job != "" and done > now(): n[0] += 1); return n[0]
 func crews_free() -> int: return 99 if free or trust else crews - crews_busy()
 func crew_cost() -> float: return [0, 0, 3500, 9000, 24000, 60000][mini(crews, 5)]
@@ -113,7 +116,7 @@ func act(m: Dictionary) -> String:
 			if lab.is_empty(): return "The lab is resting."
 			var n := maxi(1, ceili((float(lab.done) - float(m.get("t", now()))) / 600.0))
 			if hammers < n and not trust: return "You need %s." % UiText.plural(n, "golden hammer")
-			hammers -= n; lab.done = 0.0; tick(); return ""
+			hammers = maxi(0, hammers - n); lab.done = 0.0; tick(); return ""
 		"crew":
 			if crews >= 6: return "Six crews is all the canteen can feed."
 			if _short(crew_cost()): return "You need %s." % UiText.money(crew_cost())
@@ -134,10 +137,15 @@ func act(m: Dictionary) -> String:
 			if not SITES.has(k) or parks.has(k): return "You already have a park there."
 			if rank < SITES[k].rank and not free and not trust: return "Become a %s first." % RANKS[SITES[k].rank].name
 			if _short(SITES[k].cost): return "You need %s." % UiText.money(SITES[k].cost)
-			_pay(SITES[k].cost); stash(); open_site(k, int(m.get("seed", 77)), UiText.clean(str(m.get("n", Biome.ALL[k].name)))); did("parks", ""); return ""
+			_pay(SITES[k].cost); stash(); open_site(k, int(m.get("seed", 77)), UiText.clean(str(m.get("n", Biome.ALL[k].name))), int(m.get("land", Land.HILLY))); did("parks", ""); return "" # an action from before there was flat land still opens a hilly park
 		"go":
 			if not parks.has(str(m.k)): return "You have no park there."
 			visit_park(str(m.k)); return ""
+		"flat": # a park from before there was flat land. It is packed like a save and opened again, so everybody ends up with the same
+			if park().land.recipe == Land.FLAT_LAND: return "This land is flat already."
+			var o := Flatten.of(park())
+			if o.is_empty(): return "The crews found no way to do that here."
+			var p := Park.new(); parks[here] = p; p.unpack(self, o); return ""
 		"partner":
 			if rank < 5 and not free and not trust: return "Become a franchise first."
 			if partners.size() >= PARTNERS.size(): return "Your name is everywhere already."
@@ -193,9 +201,11 @@ func progress(g: Dictionary) -> int:
 func goals() -> Array: # the three you are working on
 	var o := []
 	for g in GOALS:
-		if not goals_done.has(g.id): o.append(g)
+		if not goals_done.has(g.id) and not g.has("extra"): o.append(g)
 		if o.size() == 3: break
 	return o
+func extras() -> Array: # not everybody wants a lake, so these take no place among the three
+	return GOALS.filter(func(g: Dictionary) -> bool: return g.has("extra") and not goals_done.has(g.id))
 
 var _t := 0.0
 func tick() -> void: # about once a second
@@ -235,12 +245,12 @@ func pack() -> Dictionary:
 		if parks[k] is Park:
 			var p: Park = parks[k]; var o := p.pack(); o.crowd_n = p.crowd.count; ps[k] = o
 		else: ps[k] = parks[k]
-	return { v = 1, title = title, cash = cash, hammers = hammers, loan = loan, crews = crews, unlocked = unlocked, lab = lab, rank = rank, goals = goals_done, tally = tally, parks = ps, here = here, free = free, partners = partners, prints = prints, started = started, saved = now(), played = played }
+	return { v = 1, title = title, cash = cash, hammers = hammers, loan = loan, crews = crews, unlocked = unlocked, lab = lab, rank = rank, goals = goals_done, tally = tally, parks = ps, here = here, free = free, partners = partners, prints = prints, started = started, saved = now(), played = played, hands = hands }
 ## Brings a saved company back. Returns what happened while nobody was looking.
 func unpack(o: Dictionary) -> Dictionary:
-	title = str(o.title); cash = float(o.cash); hammers = int(o.hammers); loan = float(o.loan); crews = int(o.crews); unlocked = o.unlocked; lab = o.lab; rank = int(o.rank); goals_done = o.goals; tally = o.tally; parks = o.parks.duplicate(); here = str(o.here); free = bool(o.free); partners = o.partners; prints = o.prints; started = float(o.started); saved = float(o.saved); played = float(o.get("played", 0))
+	title = str(o.title); cash = float(o.cash); hammers = int(o.hammers); loan = float(o.loan); crews = int(o.crews); unlocked = o.unlocked; lab = o.lab; rank = int(o.rank); goals_done = o.goals; tally = o.tally; parks = o.parks.duplicate(); here = str(o.here); free = bool(o.free); partners = o.partners; prints = o.prints; started = float(o.started); saved = float(o.saved); played = float(o.get("played", 0)); hands = (o.get("hands", {}) as Dictionary).duplicate()
 	var away := clampf(now() - saved, 0.0, 86400.0 * 30); var paid := earned(away); cash += paid; var p := Park.new(); var q: Dictionary = parks[here]; parks[here] = p; p.unpack(self, q); var done := []
-	for r: Ride in p.rides.values():
+	for r in p.rides.values() + p.digs.values():
 		if r.job != "" and r.done_t <= now(): done.append(r.title)
 	_t = now(); return { away = away, paid = paid, done = done }
 ## What the parks made while nobody was looking: managers do about an eighth of the business, for eight hours at most, so a night is worth an hour of looking after it yourself.
@@ -253,5 +263,5 @@ func earned(away: float) -> float:
 ## The page or the computer slept while the park was open.
 func woke(away: float) -> Dictionary:
 	var paid := earned(away); var done := []; cash += paid; _t = now()
-	for r: Ride in park().rides.values(): if r.job != "" and r.done_t <= now(): done.append(r.title)
+	for r in park().rides.values() + park().digs.values(): if r.job != "" and r.done_t <= now(): done.append(r.title)
 	return { away = away, paid = paid, done = done }

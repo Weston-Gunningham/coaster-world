@@ -10,6 +10,7 @@ A shared park is a room on the server. Whoever has the link builds in it. The ne
 - When there is no park behind a link, the first screen says so and offers **Try again**. A park that the server has forgotten is back as soon as somebody who has played it opens it.
 - Open it at the same time and you build together, live, from one purse. Up to 8 people.
 - Everybody's device keeps its own copy as well. If the server ever loses a park, the first player who still has it brings it back under the same code.
+- Two people can also go on with one park without knowing of each other, for example when one of them has no connection for a while. What both have done is put together as soon as they meet again. If something no longer fits, nothing is thrown away: the shared park goes on, and the player's own version stays under **Your parks** with "(copy)" behind its name.
 - **Save to a file** and **Open a file** work without any server.
 
 ## How it works
@@ -20,19 +21,37 @@ Everything a player does is a small command (`Park.act`). The server numbers the
 
 | From a player | Meaning |
 |---|---|
-| `make {name, info}` + state | Put this park online |
-| `join {code, name, have, look, epoch, since, me}` | Open a shared park. `have` is when our own copy was saved. `epoch` and `since` ask only for what was missed |
+| `make {v, name, info, id, hands}` + state | Put this park online. `v` is the number of the game, `id` this device, `hands` see below |
+| `join {v, code, name, id, hands, have, look, epoch, since, me}` | Open a shared park. `hands` and `have` say how new our own copy is. `epoch` and `since` ask only for what was missed |
 | `act {k, d}` | One command |
 | `beat {d}` | The keeper's numbers |
-| `snap {n, info}` + state | A fresh state, holding every command up to `n` |
+| `snap {n, info, hands}` + state | A fresh state, holding every command up to `n` |
 | `sync`, `pace {v}`, `name {name}`, `away`, `back {since}`, `bye` | Copy gone wrong, clock speed, new name, page hidden, page back, leaving |
 
 | From the server | Meaning |
 |---|---|
 | `in {me, seeing, code, look, epoch, n, now, keeper, pace, people, blob, acts}` + state | You are in |
-| `no {why}` | `missing`, `full`, `often` or `broken` |
+| `no {why}` | `missing`, `full`, `often`, `broken`, or `old`: this game is older than the page. See [Old and new games](#old-and-new-games) |
 | `yours` | Your copy is newer: send it |
-| `act {n, f, d}`, `ack {n, k}`, `beat {d}`, `pace {v, f}`, `who {people, keeper}`, `snap?`, `wake` | Passed on, or asked for |
+| `act {n, f, h, d}`, `ack {n, k}`, `beat {d}`, `pace {v, f}`, `who {people, keeper}`, `snap?`, `wake` | Passed on, or asked for |
+
+### Which copy is newer
+
+Clocks do not tell: they are wrong on many devices, and somebody can have built in one copy while somebody else earned money in the other. So every device has a name of its own, 8 random letters, and every park counts how many commands of each device it holds: `{ "KQ3F7H2M": 212, "X9C4LPRT": 48 }`. In the game that is `Company.hands`, and the server keeps it beside each state.
+
+- A copy holds everything of another one when none of its counts is lower. Then the other one can go.
+- When neither holds everything, the server's stays the shared one. The game that comes back does again what is missing, in the old order (`Net._redo()`). It remembers its last 800 commands for that, on the disk as well (`Save.keep_deeds()`).
+- When something of that has no place any more, or a command is no longer known, the game keeps its own version as a second park (`Save.aside()`) and says so.
+- A page that slept does not hand its state on before it knows what the others did meanwhile. The server also marks the moment: it numbers an empty command, and a state from before that number does not count.
+- Parks from before this have no counts. For them the time of saving decides, as it used to.
+
+`tests/apart.test.mjs` tries the server's side with pretend players, `tests/both.test.mjs` the whole of it with real copies of the game.
+
+### Old and new games
+
+A page that is still open after an update holds an older game than everybody else. Often that does no harm. When it does, because a command is new or the land is made in another way, raise `GAME` in `net.gd`. The build writes the number into `build.json`, the server reads it there and turns older games away with `no: old`. They ask the player to load the page again (`Net._outdated()`), and what they built alone in the meantime is put together as after any break.
+
+### States and limits
 
 A state is a park file: `CWLD`, a version byte, then the packed company. Nothing in it can run code. `project/src/net/net.gd` is the game's side, `server.mjs` the server's, `store.mjs` where parks are kept.
 
@@ -81,7 +100,7 @@ A change in `render.yaml` does not apply by itself. It is applied on Render unde
 
 ### When a game stops
 
-When the game breaks down in a browser, or the device takes its picture away, the page says so and offers **Carry on**. That opens the page again. The park is as it was last saved, at most about half a minute earlier. The code for this is in `project/shell.html`.
+When the game breaks down in a browser, or the device takes its picture away, the page says so and offers **Carry on**. That opens the page again. The park is as it was last saved, seconds earlier. The code for this is in `project/shell.html`.
 
 The page also tells the site, and the server writes one line into its log on Render:
 

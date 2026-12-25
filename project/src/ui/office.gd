@@ -11,34 +11,38 @@ class Goals extends Page:
 		UI.put(h, [UI.icon("i_hammer"), UI.text("You have %s. One hammer finishes ten minutes of building at once." % UiText.plural(g.co.hammers, "golden hammer"), "text", UI.SOFT, true)])
 		add(h)
 		var l := g.co.goals()
-		if l.is_empty(): say("You have done every goal. The rest is up to you.", UI.GREEN)
-		for q in l:
-			var v := UI.col(3)
-			v.add_child(UI.text(q.text, "bold", UI.INK, true))
-			var m := UI.Meter.new("", 0, "gold", q.n)
-			live(func() -> void: m.set_to(mini(g.co.progress(q), q.n), "%d/%d" % [mini(g.co.progress(q), q.n), q.n]))
-			v.add_child(m)
-			var w := UI.row(4)
-			UI.put(w, [UI.icon("i_cash"), UI.text(UiText.money(q.cash), "text")])
-			if q.has("hammers"): UI.put(w, [UI.gap(2), UI.icon("i_hammer"), UI.text(str(q.hammers), "text")])
-			w.add_child(UI.spring())
-			var b := UI.button("Collect", "green", func() -> void: if g.act({ a = "co", do = "goal", id = q.id }): rebuild())
-			live(func() -> void: b.visible = g.co.progress(q) >= q.n)
-			w.add_child(b)
-			v.add_child(w)
-			add(UI.inside("card", v, 7, 5, 7, 6))
+		var more := g.co.extras()
+		if l.is_empty() and more.is_empty(): say("You have done every goal. The rest is up to you.", UI.GREEN)
+		for q in l: _goal(q)
+		if not more.is_empty(): say("Only if you like:")
+		for q in more: _goal(q)
 		say("%d of %d goals done." % [g.co.goals_done.size(), Company.GOALS.size()])
+	func _goal(q: Dictionary) -> void:
+		var v := UI.col(3)
+		v.add_child(UI.text(q.text, "bold", UI.INK, true))
+		var m := UI.Meter.new("", 0, "gold", q.n)
+		live(func() -> void: m.set_to(mini(g.co.progress(q), q.n), "%d/%d" % [mini(g.co.progress(q), q.n), q.n]))
+		v.add_child(m)
+		var w := UI.row(4)
+		UI.put(w, [UI.icon("i_cash"), UI.text(UiText.money(q.cash), "text")])
+		if q.has("hammers"): UI.put(w, [UI.gap(2), UI.icon("i_hammer"), UI.text(str(q.hammers), "text")])
+		w.add_child(UI.spring())
+		var b := UI.button("Collect", "green", func() -> void: if g.act({ a = "co", do = "goal", id = q.id }): rebuild())
+		live(func() -> void: b.visible = g.co.progress(q) >= q.n)
+		w.add_child(b)
+		v.add_child(w)
+		add(UI.inside("card", v, 7, 5, 7, 6))
 
 class Crews extends Page:
 	func _init() -> void:
 		super()
 		title = "Building crews"
 	func make() -> void:
-		var jobs := g.park.rides.values().filter(func(r: Ride) -> bool: return r.job != "")
+		var jobs := g.park.jobs()
 		var n := jobs.size()
-		lives.append(func() -> void: if g.park.rides.values().filter(func(r: Ride) -> bool: return r.job != "").size() != n: rebuild.call_deferred())
+		lives.append(func() -> void: if g.park.jobs().size() != n: rebuild.call_deferred())
 		say("Each crew builds one thing at a time. You have %s." % UiText.plural(g.co.crews, "crew"))
-		for r: Ride in jobs:
+		for r: Variant in jobs: # rides, lakes and hills
 			var v := UI.col(2)
 			v.add_child(UI.text(r.title, "bold"))
 			var m := UI.Meter.new("", 0, "gold", 1.0)
@@ -184,20 +188,57 @@ class CompanyPage extends Page:
 ## A small landscape in the colours of a place.
 class View_ extends Control:
 	var b := {}
+	var _key := ""
 	func _init(k: String) -> void:
 		b = Biome.ALL[k]
-		custom_minimum_size = Vector2(56, 42)
+		_key = k
+		custom_minimum_size = Vector2(56, 44)
+		clip_contents = true
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 	func _draw() -> void:
 		draw_rect(Rect2(0, 0, 56, 44), Color(b.sky))
-		for i in 56:
-			var a := roundf(20 + sin(i * 0.17 + 1.0) * 5 * float(b.hills) / 9.0 + sin(i * 0.41) * 2)
-			draw_rect(Rect2(i, a, 1, 44 - a), Color(b.lush).darkened(0.12))
-			var c := roundf(28 + sin(i * 0.11 + 4.0) * 4)
-			draw_rect(Rect2(i, c, 1, 44 - c), Color(b.grass if b.ground != 1 else b.sand))
-			var e := roundf(37 + sin(i * 0.13) * 2)
-			draw_rect(Rect2(i, e, 1, 44 - e), Color(b.water))
+		draw_rect(Rect2(0, 13, 56, 6), Color(b.haze))
+		for i in 56: # woods far away
+			var a := roundf(18 - absf(sin(i * 0.9)) * 3 - absf(sin(i * 0.37 + 1.0)) * 2)
+			draw_rect(Rect2(i, a, 1, 20 - a), Color(b.lush).lerp(Color(b.haze), 0.35))
+		var all: Array[Color] = Biome.ground_colors(_key)
+		draw_rect(Rect2(0, 20, 56, 24), all[b.ground])
+		var R := RandomNumberGenerator.new()
+		R.seed = hash(_key)
+		for q: Array in b.soils: # its other soils, as long patches
+			for j in 3:
+				var at := Vector2(R.randi_range(-6, 50), R.randi_range(21, 38))
+				for r in 4: draw_rect(Rect2((at + Vector2(-absi(r * 2 - 3) + 3, r)).round(), Vector2(R.randi_range(9, 16), 1)), all[int(q[4])])
+		for j in 9: # what grows there, the nearest ones last
+			var y := 22 + j * 2
+			var h := 5.0 + j * 0.55
+			_tree(Vector2(R.randi_range(0, 7) * 7 + j % 3 * 2 + 2, y), h, b.trees[R.randi() % b.trees.size()])
 		draw_rect(Rect2(0, 0, 56, 44), UI.INK, false, 1.0)
+	func _tree(p: Vector2, h: float, sort: int) -> void:
+		var green := Color(b.lush).darkened(0.28)
+		match sort:
+			Biome.PINE, Biome.SPRUCE, Biome.SNOWPINE:
+				for i in int(h): draw_rect(Rect2(p.x - i / 3, p.y - h + i, 1 + i / 3 * 2, 1), Color("#eef3fb") if sort == Biome.SNOWPINE and i % 3 == 0 else green)
+				draw_rect(Rect2(p.x, p.y, 1, 1), Color("#6b4a3c"))
+			Biome.PALM:
+				draw_rect(Rect2(p.x, p.y - h + 1, 1, h), Color("#a9805a"))
+				draw_rect(Rect2(p.x - 2, p.y - h, 5, 1), green)
+				draw_rect(Rect2(p.x - 3, p.y - h + 1, 2, 1), green)
+				draw_rect(Rect2(p.x + 2, p.y - h + 1, 2, 1), green)
+			Biome.CACTUS:
+				draw_rect(Rect2(p.x, p.y - h * 0.8, 2, h * 0.8), Color("#4f8a56"))
+				draw_rect(Rect2(p.x - 2, p.y - h * 0.5, 2, 1), Color("#4f8a56"))
+				draw_rect(Rect2(p.x + 2, p.y - h * 0.6, 2, 1), Color("#4f8a56"))
+			Biome.BOULDER: draw_rect(Rect2(p.x - 1, p.y - 1, 4, 2), Color(b.rock_c))
+			Biome.DEAD:
+				draw_rect(Rect2(p.x, p.y - h * 0.7, 1, h * 0.7), Color("#4f3f4a"))
+				draw_rect(Rect2(p.x + 1, p.y - h * 0.6, 2, 1), Color("#4f3f4a"))
+			Biome.SHRUB, Biome.FERN, Biome.REED: draw_rect(Rect2(p.x - 1, p.y - 2, 4, 2), green)
+			_:
+				var top := Color({ Biome.MAPLE: "#c8562f", Biome.BIRCH: "#9aa84a", Biome.JACARANDA: "#a06cc0" }.get(sort, "#" + green.to_html(false)))
+				draw_rect(Rect2(p.x, p.y - h * 0.4, 1, h * 0.4), Color("#6b4a3c"))
+				draw_rect(Rect2(p.x - 2, p.y - h + 1, 5, h * 0.5), top)
+				draw_rect(Rect2(p.x - 1, p.y - h, 3, 1), top.lightened(0.15))
 
 # ================================================================ the map
 class MapPage extends Page:
@@ -326,11 +367,13 @@ class Menu extends Page:
 				g.save()
 				g.hud.toast("Saved.", "i_save"), "i_save", "text")), UI.wide(UI.button("Title screen", "paper", g.to_title, "", "text"))])
 			add(h)
-		if g.playing and g.co.free == false: say("Your park saves itself every half minute.")
+		if g.playing and g.co.free == false: say("Your park saves itself as you play.")
 		_dial("Music", "music", 0.6)
 		_dial("Sounds", "sfx", 0.8)
 		add(UI.pair("Menu size", stepper(func() -> String: return ["Smaller", "Small", "Normal", "Large", "Larger"][clampi(int(g.set_.get("big", 0)) + 2, 0, 4)], _size.bind("big", -1), _size.bind("big", 1))))
 		add(UI.pair("Pixel size", stepper(func() -> String: return ["Finer", "Fine", "Normal", "Chunky", "Chunkier"][clampi(int(g.set_.get("px", 0)) + 2, 0, 4)], _size.bind("px", -1), _size.bind("px", 1))))
+		var seats := ["Automatic", "Simplest", "Simple", "Good", "Fine", "Finest"]
+		add(UI.pair("Ride it picture", stepper(func() -> String: return seats[clampi(int(g.set_.get("real", -1)) + 1, 0, 5)], _seat.bind(-1), _seat.bind(1))))
 		_switch("Nights", "nights", "It gets dark in the evening")
 		_switch("Goals in the corner", "goals", "")
 		_switch("Paths to new rides", "auto_path", "Laid by themselves")
@@ -350,6 +393,9 @@ class Menu extends Page:
 		g.set_[k] = clampi(int(g.set_.get(k, 0)) + d, -2, 2)
 		g.keep_options()
 		g.fit.call_deferred()
+	func _seat(d: int) -> void:
+		g.set_.real = clampi(int(g.set_.get("real", -1)) + d, -1, Real.LEVELS.size() - 1)
+		g.keep_options()
 	func _switch(t: String, k: String, tip: String) -> void:
 		var on: bool = g.set_.get(k, true)
 		add(UI.pair(t, UI.button("On" if on else "Off", "green" if on else "paper", func() -> void:

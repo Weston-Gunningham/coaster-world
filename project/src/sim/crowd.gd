@@ -19,7 +19,8 @@ var _top := 0
 var R := RandomNumberGenerator.new()
 var _in := 0.0
 var _net := -1
-var dirty := {}                    # path cells with rubbish or worse
+var dirty := {}                    # path cells with rubbish or worse -> since when
+var brooms := Sweepers.new(self)
 var last_mood := 55.0              # how people felt when they went home
 var said := {}                     # thought -> how often lately
 var shows: Array[Vector3] = []     # where performers are working right now
@@ -60,6 +61,7 @@ func step(dt: float) -> void:
 		_k += 1
 	for r: Ride in park.rides.values():
 		if r.sort != "shop": _run(r, t, dt)
+	brooms.step(t)
 	_in += dt
 	if _in > 0.5: _arrivals(_in); _in = 0.0
 
@@ -131,12 +133,17 @@ func _finish_food(g: Guest) -> void:
 		var o := c if d < 0 else net.link[c * 4 + d]
 		if o < 0 or not (net.extra[o] & PathNet.BIN) or net.extra[o] & PathNet.SMASHED or net.full[o] >= 12: continue
 		net.full[o] += 1
-		if net.full[o] >= 9: dirty[o] = 1
+		if net.full[o] >= 9: brooms.soil(o, park.clock)
 		return
 	if R.randf() < 0.8:
-		net.litter[c] = mini(3, net.litter[c] + 1); dirty[c] = 1
+		net.litter[c] = mini(3, net.litter[c] + 1); brooms.soil(c, park.clock)
 		if view: view.litter(c)
 
+func _admire(g: Guest, c: Vector3i) -> void: # what is so lovely here?
+	for i in 10:
+		var d := park.dig_at(Vector2i(c.x + R.randi_range(-3, 3), c.y + R.randi_range(-3, 3)))
+		if d and d.job == "": think(g, d.kind, d.title); return
+	think(g, "pretty")
 func _walk(g: Guest, t: float) -> void:
 	var net := park.net; var c := g.cell
 	if c < 0 or c >= net.cell.size() or net.cell[c].x < 0: _lost(g, t); return
@@ -148,12 +155,12 @@ func _walk(g: Guest, t: float) -> void:
 	var nice := net.nice[c]
 	if nice > 60 and R.randf() < 0.10:
 		g.joy = minf(100.0, g.joy + 1.4)
-		if R.randf() < 0.12: think(g, "pretty")
+		if R.randf() < 0.12: _admire(g, net.cell[c])
 	if net.extra[c] & PathNet.SPEAKER and R.randf() < 0.3: g.joy = minf(100.0, g.joy + 1.5); think(g, "music")
 	for q in shows:
 		if absf(q.x - g.to.x) + absf(q.z - g.to.z) < 3.0 and R.randf() < 0.3: g.joy = minf(100.0, g.joy + 4.0); think(g, "show"); break
 	if g.sick > 72.0 and R.randf() < 0.22 and net.queue[c] == 0:
-		g.sick -= 45.0; g.hunger = minf(100.0, g.hunger + 20.0); net.puddle[c] = 1; dirty[c] = 1
+		g.sick -= 45.0; g.hunger = minf(100.0, g.hunger + 20.0); net.puddle[c] = 1; brooms.soil(c, t)
 		if view: view.litter(c)
 		_leg(g, g.to, t, 1.6, Guest.P_SICK); _wake(g, t + 1.6); return
 	if g.joy < 22.0 and net.extra[c] & 27 and not (net.extra[c] & PathNet.SMASHED) and R.randf() < 0.05 and not _guarded(g.to): net.extra[c] |= PathNet.SMASHED; think(g, "smash"); park.news.emit("Somebody smashed a bench or bin.", "bad", g.to); park.tiles.emit(Rect2i(net.cell[c].x, net.cell[c].y, 1, 1)); g.joy += 12.0
@@ -279,7 +286,7 @@ func _pick_ride(g: Guest, t: float) -> void:
 		if r.queasy > g.tum + 1.0: s -= (r.queasy - g.tum) * 6.0
 		if g.hunger < 12.0 and r.queasy > 4.0: s -= 8.0
 		if r.queue.size() >= r.cap: s -= 40.0
-		else: s -= r.wait() * 0.22
+		else: s -= r.wait() * 0.4
 		if park.rain > 0.0 and not r.def.get("indoor", false): s -= 12.0
 		if s <= top: continue
 		var w := worth(r, g)
@@ -374,14 +381,14 @@ func _close_up(r: Ride, from: int) -> void:
 func _run(r: Ride, t: float, dt: float) -> void:
 	if not r.built or r.job != "": return
 	if r.broken: r.halt += dt; return
-	if not r.open and r.aboard.is_empty() and r.cars.is_empty(): return
+	if not r.open and r.aboard.is_empty() and r.cars.is_empty() and r.mine < 0 and r.phase != Ride.GO: return
 	if r.sort == "track": _run_track(r, t, dt); return
 	if r.phase != Ride.GO:
 		if r.phase != Ride.FILL: r.phase = Ride.FILL; r.t = t
 		if r.aboard.size() < r.seats(): _load(r, r.aboard, t, -1)
 		var n := r.aboard.size()
-		if n > 0 and (n >= r.seats() or t - r.t > 9.0) and (r.aboard[-1] as Guest).mode == Guest.RIDE: r.phase = Ride.GO; r.t = t
-		elif n == 0: r.t = t
+		if r.hold or (n == 0 and r.mine < 0): r.t = t
+		elif (t - r.t > 3.0 if r.mine >= 0 else n >= r.seats() or t - r.t > 9.0) and (n == 0 or (r.aboard[-1] as Guest).mode == Guest.RIDE): r.phase = Ride.GO; r.t = t
 	elif t - r.t >= float(r.def.run) / r.fast():
 		var k := 0
 		for g: Guest in r.aboard: _off_ride(g, r, t + k * 0.12); k += 1
@@ -410,15 +417,18 @@ func _run_track(r: Ride, t: float, dt: float) -> void:
 			if r.broken: return # its trains are gone now
 		if q.s == "in": here = i
 	if here < 0:
-		if not r.open: return
+		if not r.open and r.mine < 0: return
 		for i in r.cars.size():
 			if r.cars[i].s == "shed" and next > 6.0: r.cars[i].s = "in"; r.cars[i].at = t; here = i; break
 	if here < 0: return
-	var q: Dictionary = r.cars[here]; var stay: float = t - q.at
+	var q: Dictionary = r.cars[here]; var ours := here == r.mine
+	if ours and r.hold and next > 4.5: q.at = maxf(q.at, t - 1.3)
+	var stay: float = t - q.at
 	if stay > 1.2 and q.on.size() < r.seats(): _load(r, q.on, t, here)
 	var n: int = q.on.size(); var ready := n == 0 or (q.on[-1] as Guest).mode == Guest.RIDE; var gap := lap / r.cars.size() * 0.8
-	if ready and stay > 2.5 and newest > minf(gap, lap * 0.7) and ((n >= r.seats()) or (n > 0 and stay > 11.0) or (n > 0 and r.queue.is_empty() and stay > 7.0) or next < 4.5) and (n > 0 or r.cars.size() > 1): q.s = "go"; q.t = 0.0
-	elif not r.open and n == 0 and next == INF: r.cars.clear()
+	var due := next < 4.5 or (stay > 4.0 if ours else n >= r.seats() or (n > 0 and (stay > 11.0 or (r.queue.is_empty() and stay > 7.0))))
+	if ready and due and stay > 2.5 and newest > minf(gap, lap * 0.7) and (n > 0 or r.cars.size() > 1 or ours): q.s = "go"; q.t = 0.0
+	elif not r.open and n == 0 and next == INF and r.mine < 0: r.cars.clear()
 
 func _wear(r: Ride, run: float) -> void:
 	r.worn = minf(1.0, r.worn + run * 0.00008); r.since_check += run
@@ -477,15 +487,17 @@ func _new_paths() -> void:
 		if was != r.lane or r.gate < 0:
 			if r.gate < 0: clear_queue(r); continue
 			for k in range(r.queue.size() - 1, -1, -1):
-				var g: Guest = r.queue[k]
+				var g: Guest = r.queue[k]; g.qd = minf(g.qd, r.lane.size() + 0.3) + 0.05; g.cell = r.lane[clampi(int(g.qd), 0, r.lane.size() - 1)] if r.lane.size() else r.gate # the line may lie elsewhere now: they walk over
 				if k >= r.cap: quit_line(g)
-				else: g.qd = minf(g.qd, r.lane.size() + 0.3); _wake(g, park.clock + 0.1)
+				else: _wake(g, park.clock + 0.1)
 	for c in dirty.keys():
-		if net.cell[c].x < 0: dirty.erase(c)
-func lift(c: int) -> void: # called just before a path cell goes
-	dirty.erase(c)
+		if net.cell[c].x < 0: brooms.clean(c, park.clock)
+	brooms.redo()
+func lift(c: int, stay: Ride = null) -> void: # called just before a path cell goes. stay: those who wait for this ride keep their place, its line only moves
+	brooms.clean(c, park.clock)
 	for g in people:
 		if g.cell != c or g.mode in [Guest.RIDE, Guest.BOARD]: continue
+		if stay and g.mode == Guest.LINE and g.ride == stay: g.cell = stay.gate if stay.gate != c else -1; continue
 		if g.mode == Guest.LINE: quit_line(g)
 		g.mode = Guest.WALK; g.goal = -1; g.ride = null; g.trail.clear(); var n := -1
 		for d in 4:
@@ -495,12 +507,13 @@ func lift(c: int) -> void: # called just before a path cell goes
 
 # ---- people who work here
 func new_staff(kind: String, id: int, name := "") -> Dictionary:
-	var g := Guest.new(); g.kind = kind; g.i = _slot(); g.look = Guest.dress(R, kind); g.name = name if name != "" else Guest.FIRST[R.randi() % Guest.FIRST.size()]; g.pace = 1.15 if kind in ["mechanic", "guard"] else 0.95; g.off = Vector2(R.randf_range(-0.25, 0.25), R.randf_range(-0.25, 0.25))
+	var g := Guest.new(); g.kind = kind; g.i = _slot(); g.look = Guest.dress(R, kind); g.name = name if name != "" else Guest.FIRST[R.randi() % Guest.FIRST.size()]; g.pace = 0.95 if kind == "performer" else 1.15; g.off = Vector2(R.randf_range(-0.25, 0.25), R.randf_range(-0.25, 0.25))
 	g.cell = maxi(0, park.inside_gate()); g.to = _spot(g, g.cell) if park.net.size() else Vector3.ZERO; g.from = g.to; people.append(g)
 	if kind == "guard": guards.append(g)
+	if kind == "sweeper": brooms.add(g)
 	_wake(g, park.clock + 0.1); return { id = id, kind = kind, name = g.name, g = g }
 func drop_staff(s: Dictionary) -> void:
-	var g: Guest = s.g; guards.erase(g)
+	var g: Guest = s.g; guards.erase(g); brooms.drop(g)
 	if g.ride: g.ride.fixer = -1
 	_drop(g)
 func _guarded(p: Vector3) -> bool:
@@ -512,12 +525,9 @@ func _work(g: Guest, t: float) -> void:
 	match g.kind:
 		"sweeper":
 			if net.litter[c] or net.puddle[c] or net.full[c] > 5: g.mode = Guest.WORK; _leg(g, g.to, t, 1.0, Guest.P_SWEEP); _wake(g, t + 1.5); return
-			if g.trail.is_empty() and not dirty.is_empty(): g.trail = _nearest_dirt(c)
-			while not g.trail.is_empty():
-				var n := g.trail[0]; g.trail.remove_at(0)
-				for d in 4:
-					if net.link[c * 4 + d] == n: _step_to(g, n, t); return
-				g.trail.clear()
+			var n := brooms.next(g, c, t)
+			if n >= 0: _step_to(g, n, t); return
+			if n == -1: _leg(g, g.to, t, 0.5, Guest.P_STAND); _wake(g, t + 0.8 + R.randf() * 0.8); return
 		"mechanic":
 			if g.ride == null: _find_job(g, c)
 			if g.ride:
@@ -542,7 +552,7 @@ func _worked(g: Guest, t: float) -> void:
 	match g.kind:
 		"sweeper":
 			if c >= 0 and c < net.cell.size():
-				net.litter[c] = 0; net.puddle[c] = 0; net.full[c] = 0; dirty.erase(c)
+				net.litter[c] = 0; net.puddle[c] = 0; net.full[c] = 0; brooms.clean(c, t)
 				if view: view.litter(c)
 		"mechanic":
 			var r := g.ride; g.ride = null; g.goal = -1
@@ -559,16 +569,6 @@ func _worked(g: Guest, t: float) -> void:
 					q.joy = minf(100.0, q.joy + 6.0); q.joined += 14.0
 					if R.randf() < 0.3: think(q, "show")
 	_work(g, t)
-func _nearest_dirt(c: int) -> PackedInt32Array:
-	var net := park.net; var came := { c: -1 }; var todo := PackedInt32Array([c]); var h := 0
-	while h < todo.size() and h < 320:
-		var i := todo[h]; h += 1
-		if dirty.has(i) and i != c:
-			var out := PackedInt32Array(); var k := i
-			while k != c: out.append(k); k = came[k]
-			out.reverse(); return out
-		for d in 4: var o := net.link[i * 4 + d]; if o >= 0 and not came.has(o): came[o] = i; todo.append(o)
-	return PackedInt32Array()
 func _find_job(g: Guest, c: int) -> void:
 	var best: Ride = null; var top := 0.0
 	for r: Ride in park.rides.values():
@@ -609,9 +609,9 @@ func unpack(o: Dictionary) -> void:
 	last_mood = float(o.get("mood", 55)); var a: Array = o.get("list", []); var net := park.net; var t := park.clock; var w: Array = o.get("mess", [])
 	for k in range(0, w.size() - 4, 5):
 		var c: int = net.at.get(Vector3i(int(w[k]), int(w[k + 1]), int(w[k + 2])), -1)
-		if c >= 0: net.puddle[c] = int(w[k + 3]); net.full[c] = int(w[k + 4]); dirty[c] = 1
+		if c >= 0: net.puddle[c] = int(w[k + 3]); net.full[c] = int(w[k + 4]); dirty[c] = t
 	for c in net.cell.size():
-		if net.litter[c]: dirty[c] = 1
+		if net.litter[c]: dirty[c] = t
 	for k in range(0, a.size() - 15, 16):
 		var c: int = net.at.get(Vector3i(int(a[k]), int(a[k + 1]), int(a[k + 2])), -1)
 		if c < 0: continue

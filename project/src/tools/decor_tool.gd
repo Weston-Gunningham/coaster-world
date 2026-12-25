@@ -10,13 +10,12 @@ var _at := {}                  # x, y, q, r, z
 var _done := ""                # the last spot something went to
 var _last := Vector2i(-99, -99)
 var _ghost := MeshInstance3D.new()
-var _mat := ShaderMaterial.new()
+var _mat := plan_paint()
 var _why := ""
 var _note: Label
 
 func _init(k: String) -> void:
 	grabs = true
-	_mat.shader = load("res://shaders/ghost.gdshader")
 	_ghost.material_override = _mat
 	_ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	take(k)

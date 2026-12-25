@@ -57,6 +57,19 @@ void fragment() {
 		float odd = mod(floor(g.x) + floor(g.y), 2.0);
 		c *= 1.0 - odd * mine * (0.035 + grid * 0.05);
 		c = mix(c, c * 1.55 + 0.03, line * grid * mine * 0.55);
+	} else if (soil.x > 0.5) {
+		// bare rock: big blocks, one course shifted against the next, cracked, and snow or a pale rim on top
+		float along = g.x + g.y;
+		float row = floor(world_pos.y * 1.25 + sin(along * 0.9) * 0.3);
+		float shift = along * 0.95 + dice(vec2(row, 7.0)) * 3.0;
+		float one = dice(vec2(floor(shift), row));
+		vec2 f = vec2(fract(shift), fract(world_pos.y * 1.25 + sin(along * 0.9) * 0.3));
+		c = to_lin(soils[3]) * mix(0.72, 1.12, one);
+		c *= f.y < 0.10 || f.x < 0.07 ? 0.58 : (f.y > 0.86 ? 1.18 : 1.0);
+		float s = dice(floor(vec2(along * 9.0, world_pos.y * 13.0)));
+		c *= s > 0.92 ? 1.2 : (s < 0.08 ? 0.78 : 1.0);
+		c = mix(c, soil.y > 0.5 ? to_lin(soils[4]) : c * 1.35, step(under, (soil.y > 0.5 ? 0.16 : 0.07) + 0.09 * dice(vec2(floor(along * 6.0), 3.0))));
+		c *= mix(0.72, 1.0, mine);
 	} else {
 		// layers of earth, a little wavy, each course ruled off with a dark joint
 		float along = g.x + g.y;

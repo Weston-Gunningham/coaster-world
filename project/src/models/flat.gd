@@ -50,7 +50,7 @@ static func build(id: String, cols: Array[Color]) -> Dictionary:
 			o.seats = 6
 		"cups":
 			k.paint(a.darkened(0.2)).cyl(Vector3(0, 0.05, 0), 1.36, 1.36, 0.08, 18); var m := Kit.new(); m.paint(b, 13).ring(Vector3(0, 0.14, 0), 0.0, 1.30, 18, 0.02); m.paint(a).cyl(Vector3(0, 0.15, 0), 0.20, 0.27, 0.16, 10).ball(Vector3(0, 0.44, 0), 0.26, 5, 10, 0.85); m.paint(b).cyl(Vector3(0, 0.62, 0), 0.17, 0.10, 0.07, 9); m.paint(GOLD).ball(Vector3(0, 0.72, 0), 0.05, 3, 6); m.paint(a).beam(Vector3(0.22, 0.40, 0), Vector3(0.44, 0.60, 0), 0.055, 6, 0.035); _arc(m, Vector3(-0.27, 0.45, 0), 0.13, PI * 0.5, PI * 1.5, 5, 0.03)
-			parts.append({ kit = m, n = 1 }); var c := Kit.new(); c.paint("#ffffff").cyl(Vector3.ZERO, 0.14, 0.31, 0.26, 10, true, false); c.paint("#d8d0e0").ring(Vector3(0, 0.245, 0), 0.265, 0.33, 10, 0.03); c.paint("#6b5a7a").ring(Vector3(0, 0.10, 0), 0.0, 0.25, 9); c.paint("#ffffff").ring(Vector3.ZERO, 0.0, 0.36, 10, 0.025); c.paint(GOLD).cyl(Vector3(0, 0.1, 0), 0.03, 0.03, 0.12, 5).cyl(Vector3(0, 0.21, 0), 0.10, 0.10, 0.02, 8); _arc(c, Vector3(0.32, 0.15, 0), 0.085, -PI * 0.5, PI * 0.5, 5, 0.026)
+			parts.append({ kit = m, n = 1 }); var c := Kit.new(); c.paint("#ffffff").cyl(Vector3.ZERO, 0.14, 0.31, 0.26, 10, true, false); c.paint("#d8d0e0").ring(Vector3(0, 0.245, 0), 0.265, 0.33, 10, 0.03); c.paint("#6b5a7a").ring(Vector3(0, 0.10, 0), 0.0, 0.25, 9); c.paint("#ffffff").ring(Vector3.ZERO, 0.0, 0.36, 10, 0.025); c.paint(GOLD).cyl(Vector3(0, 0.1, 0), 0.03, 0.03, 0.12, 5).cyl(Vector3(0, 0.21, 0), 0.10 if not Kit.fine else 0.026, 0.10 if not Kit.fine else 0.018, 0.02, 8); _arc(c, Vector3(0.32, 0.15, 0), 0.085, -PI * 0.5, PI * 0.5, 5, 0.026)
 			parts.append({ kit = c, n = 6 }); o.tint = ["#e8786f", "#8fc4e8", "#f2cf7a", "#9fd3a0", "#d9a8e0", "#f4b8c8"]; o.seats = 18
 		"wheel":
 			for z in [-0.52, 0.52]: for s in [-1, 1]: k.paint(CREAM).beam(Vector3(s * 1.35, 0.05, z * 1.25), Vector3(0, 2.75, z * 0.72), 0.07, 5); k.paint(DARK, 11).box(Vector3(s * 1.35, 0.05, z * 1.25), Vector3(0.28, 0.12, 0.24))
@@ -81,7 +81,8 @@ static func build(id: String, cols: Array[Color]) -> Dictionary:
 			k.paint(a.lerp(Color("#9a96b0"), 0.5), 3).box(Vector3(-0.15, 0.05, 0.42), Vector3(0.85, 1.42, 0.28)); k.push(Transform3D(Basis(Vector3.BACK, -0.06), Vector3(1.28, 0, -0.45))); k.paint(a.lerp(Color("#7a7690"), 0.5), 11).cyl(Vector3(0, 0.0, 0), 0.44, 0.40, 2.35, 8, false, false); k.paint(a.darkened(0.4), 4).cyl(Vector3(0, 2.32, 0), 0.58, 0.0, 1.05, 8, false); k.paint(GOLD).ball(Vector3(0, 3.38, 0), 0.05, 2, 5); k.paint(b, 0, 0.9).box(Vector3(0, 1.72, 0.385), Vector3(0.18, 0.28, 0.02)).box(Vector3(0, 0.95, 0.405), Vector3(0.18, 0.28, 0.02)); k.pop()
 			for q in [[-0.90, 0.95], [0.60, 0.95], [-0.90, 0.35], [0.60, 0.35]]: k.paint(INK).box(Vector3(q[0], q[1] - 0.03, 0.33), Vector3(0.30, 0.42, 0.02)); k.paint(b, 0, 0.85).box(Vector3(q[0], q[1], 0.335), Vector3(0.22, 0.36, 0.02)); k.paint(INK).box(Vector3(q[0], q[1], 0.345), Vector3(0.03, 0.36, 0.02))
 			k.paint(b, 0, 0.9).ball(Vector3(-0.15, 1.42, 0.55), 0.14, 3, 8); k.paint(INK).box(Vector3(-0.15, 0.05, 0.56), Vector3(0.36, 0.56, 0.02)); k.paint(WOOD, 2).box(Vector3(-0.15, 0.05, 0.75), Vector3(1.0, 0.10, 0.40)); k.paint(a.darkened(0.3), 4).box(Vector3(-0.15, 0.72, 0.74), Vector3(1.05, 0.06, 0.44)); k.paint(CREAM); for x in [-0.6, 0.3]: k.beam(Vector3(x, 0.1, 0.9), Vector3(x, 0.72, 0.9), 0.03, 4)
-			for q in [[-1.6, 0.6], [1.5, 0.75], [1.05, 0.95], [-1.35, 1.0]]: k.add(Props.make("tomb"), Transform3D(Basis(Vector3.UP, q[0]), Vector3(q[0], 0.06, q[1]))); k.add(Nature.plant(Biome.DEAD), Transform3D(Basis.from_scale(Vector3.ONE * 1.5), Vector3(-1.65, 0.05, -0.8)))
+			for q in [[-1.6, 0.6], [1.5, 0.75], [1.05, 0.95], [-1.35, 1.0]]: k.add(Props.make("tomb"), Transform3D(Basis(Vector3.UP, q[0]), Vector3(q[0], 0.06, q[1])))
+			k.add(Nature.plant(Biome.DEAD), Transform3D(Basis.from_scale(Vector3.ONE * 1.5), Vector3(-1.65, 0.05, -0.8)))
 			k.paint("#80563f", 1).box(Vector3(-0.85, 1.7, -0.75), Vector3(0.22, 0.95, 0.22)); var m := Kit.new(); m.paint(INK).ball(Vector3.ZERO, 0.045, 2, 5); for s in [-1, 1]: var p := Vector3(s * 0.17, 0.05, -0.02); m.tri(Vector3(0, 0, 0.04), p, Vector3(s * 0.08, -0.02, -0.07)); m.tri(p, Vector3(0, 0, 0.04), Vector3(s * 0.08, -0.02, -0.07))
 			parts.append({ kit = m, n = 6 }); var g := Kit.new(); g.add(Props.make("ghost")); parts.append({ kit = g, n = 1 }); o.seats = 0
 		"swings":
@@ -89,10 +90,12 @@ static func build(id: String, cols: Array[Color]) -> Dictionary:
 			var m := Kit.new(); m.paint(CREAM).cyl(Vector3(0, -0.30, 0), 0.17, 0.24, 0.30, 9, true, false); for i in 16: var t := TAU * i / 16.0; var u := TAU * (i + 1) / 16.0; m.paint(a if i % 2 == 0 else b); m.quad(Vector3(cos(t) * 0.24, 0.0, sin(t) * 0.24), Vector3(cos(u) * 0.24, 0.0, sin(u) * 0.24), Vector3(cos(u) * 1.12, 0.16, sin(u) * 1.12), Vector3(cos(t) * 1.12, 0.16, sin(t) * 1.12)); m.quad(Vector3(cos(u) * 1.12, 0.16, sin(u) * 1.12), Vector3(cos(t) * 1.12, 0.16, sin(t) * 1.12), Vector3(cos(t) * 1.12, 0.36, sin(t) * 1.12), Vector3(cos(u) * 1.12, 0.36, sin(u) * 1.12)); m.tri(Vector3(0, 0.66, 0), Vector3(cos(u) * 1.12, 0.36, sin(u) * 1.12), Vector3(cos(t) * 1.12, 0.36, sin(t) * 1.12)); m.paint("#ffe9a8", 0, 1.0).box(Vector3(cos(t) * 1.135, 0.23, sin(t) * 1.135), Vector3(0.05, 0.05, 0.05))
 			m.paint(GOLD).ball(Vector3(0, 0.70, 0), 0.09, 3, 7); parts.append({ kit = m, n = 1 }); var c := Kit.new(); c.paint(STEEL).beam(Vector3(0, 0, 0), Vector3(-0.07, -1.0, 0), 0.009, 3).beam(Vector3(0, 0, 0), Vector3(0.07, -1.0, 0), 0.009, 3); c.paint("#ffffff").box(Vector3(0, -1.04, 0), Vector3(0.17, 0.035, 0.15)).box(Vector3(0, -1.0, -0.07), Vector3(0.17, 0.14, 0.025)); parts.append({ kit = c, n = 20 }); o.tint = ["#e2574f", "#5fa8e0", "#f2bc52", "#6cac4c"]; o.seats = 20
 		"bumper":
-			k.paint("#565a78", 15).box(Vector3(0, 0.05, -0.05), Vector3(3.62, 0.06, 2.55)); for s in [-1, 1]: k.paint(b, 26).box(Vector3(s * 1.80, 0.05, -0.05), Vector3(0.10, 0.22, 2.6)); k.paint(b, 26).box(Vector3(0, 0.05, -1.32), Vector3(3.6, 0.22, 0.10)).box(Vector3(0, 0.05, 1.20), Vector3(1.8, 0.20, 0.08))
+			k.paint("#565a78", 15).box(Vector3(0, 0.05, -0.05), Vector3(3.62, 0.06, 2.55)); for s in [-1, 1]: k.paint(b, 26).box(Vector3(s * 1.80, 0.05, -0.05), Vector3(0.10, 0.22, 2.6))
+			k.paint(b, 26).box(Vector3(0, 0.05, -1.32), Vector3(3.6, 0.22, 0.10)).box(Vector3(0, 0.05, 1.20), Vector3(1.8, 0.20, 0.08))
 			for q in [[-1.8, -1.32], [1.8, -1.32], [-1.8, 1.18], [1.8, 1.18]]: k.paint(CREAM, 5).cyl(Vector3(q[0], 0.05, q[1]), 0.06, 0.06, 1.45, 6)
 			k.paint(a).box(Vector3(0, 1.48, 1.18), Vector3(3.8, 0.24, 0.10)).box(Vector3(0, 1.48, -1.32), Vector3(3.8, 0.24, 0.10)).box(Vector3(-1.8, 1.48, -0.07), Vector3(0.10, 0.24, 2.5)).box(Vector3(1.8, 1.48, -0.07), Vector3(0.10, 0.24, 2.5)); for i in 15: k.paint(["#ffe27a", "#ff9a8a", "#a5eedb"][i % 3], 0, 1.0).ball(Vector3(-1.75 + i * 0.25, 1.60, 1.24), 0.05, 2, 6)
-			k.paint(DARK, 0); for i in 6: k.beam(Vector3(-1.5 + i * 0.6, 1.70, -1.32), Vector3(-1.5 + i * 0.6, 1.70, 1.18), 0.012, 3); k.paint(b, 0, 0.3).box(Vector3(0, 1.72, 1.18), Vector3(1.5, 0.38, 0.06)); k.paint(a).ball(Vector3(-0.4, 1.91, 1.22), 0.12, 3, 7).ball(Vector3(0.0, 1.91, 1.22), 0.12, 3, 7).ball(Vector3(0.4, 1.91, 1.22), 0.12, 3, 7)
+			k.paint(DARK, 0); for i in 6: k.beam(Vector3(-1.5 + i * 0.6, 1.70, -1.32), Vector3(-1.5 + i * 0.6, 1.70, 1.18), 0.012, 3)
+			k.paint(b, 0, 0.3).box(Vector3(0, 1.72, 1.18), Vector3(1.5, 0.38, 0.06)); k.paint(a).ball(Vector3(-0.4, 1.91, 1.22), 0.12, 3, 7).ball(Vector3(0.0, 1.91, 1.22), 0.12, 3, 7).ball(Vector3(0.4, 1.91, 1.22), 0.12, 3, 7)
 			var m := Kit.new(); m.paint(INK).cyl(Vector3.ZERO, 0.24, 0.24, 0.07, 9); m.paint("#ffffff").push(Transform3D(Basis.from_scale(Vector3(0.85, 1, 1.12)), Vector3.ZERO)); m.cyl(Vector3(0, 0.07, 0), 0.23, 0.20, 0.11, 9, true, false); m.ring(Vector3(0, 0.16, 0), 0.12, 0.21, 9, 0.03); m.pop(); m.paint("#4a4a5c").ring(Vector3(0, 0.10, 0), 0.0, 0.15, 8); m.paint(STEEL).beam(Vector3(0, 0.1, -0.20), Vector3(0, 1.55, -0.20), 0.01, 3); m.paint("#ffe9a8", 0, 1.0).box(Vector3(0, 0.12, 0.23), Vector3(0.14, 0.05, 0.03)); parts.append({ kit = m, n = 7 }); o.tint = ["#e2574f", "#5fa8e0", "#f2bc52", "#6cac4c", "#d1568e", "#a58ad0", "#fff6e2"]; o.seats = 14
 		"galleon":
 			for z in [-0.62, 0.62]: for s in [-1, 1]: k.paint(b).beam(Vector3(s * 1.35, 0.05, z * 1.12), Vector3(0, 3.0, z * 0.80), 0.075, 5); k.paint(DARK, 11).box(Vector3(s * 1.35, 0.05, z * 1.12), Vector3(0.30, 0.12, 0.22))
@@ -104,17 +107,19 @@ static func build(id: String, cols: Array[Color]) -> Dictionary:
 			k.paint(b, 24).cyl(Vector3(0, 0.05, 0), 1.86, 1.86, 0.06, 20); k.paint(b.darkened(0.25)).cyl(Vector3(0, 0.1, 0), 0.62, 0.50, 0.24, 12); var m := Kit.new(); m.paint(a).ball(Vector3(0, 0.95, 0), 0.52, 7, 12, 1.15); m.paint(a.lightened(0.2)); for i in 7: var t := i * 2.4; m.ball(Vector3(cos(t) * 0.33, 1.22 + (i % 3) * 0.08, sin(t) * 0.33), 0.10, 2, 6)
 			for s in [-1, 1]: m.paint(CREAM).ball(Vector3(s * 0.20, 0.98, 0.42), 0.17, 4, 8); m.paint(INK).ball(Vector3(s * 0.20, 0.98, 0.54), 0.085, 3, 7)
 			m.paint(INK).box(Vector3(0, 0.70, 0.46), Vector3(0.24, 0.04, 0.05)); parts.append({ kit = m, n = 1 }); var h := Kit.new(); h.paint(a); var last := Vector3(0.36, 0, 0); for i in 6: var x := 0.36 + (i + 1) * 0.165; var q := Vector3(x, sin((i + 1) * 0.62) * 0.13, 0); h.paint(a if i % 2 == 0 else a.lightened(0.14)).beam(last, q, 0.095 - i * 0.008, 6, 0.088 - i * 0.008); last = q
-			parts.append({ kit = h, n = 8 }); var c := Kit.new(); c.paint("#ffffff").cyl(Vector3(0, -0.10, 0), 0.13, 0.25, 0.22, 8, true, false); c.paint(INK).ring(Vector3(0, 0.02, 0), 0.0, 0.21, 8); c.paint("#ffffff").ring(Vector3(0, 0.11, 0), 0.20, 0.265, 8, 0.03); parts.append({ kit = c, n = 8 }); o.tint = ["#f2bc52", "#5fa8e0", "#e2574f", "#a9d97a"]; o.seats = 24
+			parts.append({ kit = h, n = 8 }); var c := Kit.new(); c.paint("#ffffff").cyl(Vector3(0, -0.10, 0), 0.17, 0.30, 0.22, 8, true, false); c.paint(INK).ring(Vector3(0, 0.02, 0), 0.0, 0.25, 8); c.paint("#ffffff").ring(Vector3(0, 0.11, 0), 0.25, 0.315, 8, 0.03); parts.append({ kit = c, n = 8 }); o.tint = ["#f2bc52", "#5fa8e0", "#e2574f", "#a9d97a"]; o.seats = 24
 		"plummet":
 			k.paint(b, 11).box(Vector3(0, 0.05, 0), Vector3(1.5, 0.16, 1.5)); k.paint(CREAM); for sx in [-1, 1]: for sz in [-1, 1]: k.beam(Vector3(sx * 0.19, 0.2, sz * 0.19), Vector3(sx * 0.19, 12.4, sz * 0.19), 0.035, 4)
 			for i in 20: var y := 0.25 + i * 0.61; k.paint(a if i % 2 == 0 else Color(CREAM)); for s in [-1, 1]: k.beam(Vector3(-0.19, y, s * 0.19), Vector3(0.19, y + 0.6, s * 0.19), 0.018, 3).beam(Vector3(s * 0.19, y + 0.6, -0.19), Vector3(s * 0.19, y, 0.19), 0.018, 3); k.beam(Vector3(-0.19, y, s * 0.19), Vector3(0.19, y, s * 0.19), 0.018, 3).beam(Vector3(s * 0.19, y, -0.19), Vector3(s * 0.19, y, 0.19), 0.018, 3)
-			k.paint(a).box(Vector3(0, 12.35, 0), Vector3(0.75, 0.32, 0.75)); k.paint("#ffe27a", 0, 1.0); for i in 4: k.box(Vector3([0.38, -0.38, 0, 0][i], 12.44, [0, 0, 0.38, -0.38][i]), Vector3(0.05 if i < 2 else 0.6, 0.12, 0.6 if i < 2 else 0.05)); k.paint(b).hip(Vector3(0, 12.67, 0), Vector3(0.85, 0.35, 0.85)); k.paint("#e2574f", 0, 1.0).ball(Vector3(0, 13.08, 0), 0.07, 2, 6)
+			k.paint(a).box(Vector3(0, 12.35, 0), Vector3(0.75, 0.32, 0.75)); k.paint("#ffe27a", 0, 1.0); for i in 4: k.box(Vector3([0.38, -0.38, 0, 0][i], 12.44, [0, 0, 0.38, -0.38][i]), Vector3(0.05 if i < 2 else 0.6, 0.12, 0.6 if i < 2 else 0.05))
+			k.paint(b).hip(Vector3(0, 12.67, 0), Vector3(0.85, 0.35, 0.85)); k.paint("#e2574f", 0, 1.0).ball(Vector3(0, 13.08, 0), 0.07, 2, 6)
 			var m := Kit.new(); m.paint(a).box(Vector3(0, 0.0, 0), Vector3(0.66, 0.42, 0.66)); m.paint(b).box(Vector3(0, 0.42, 0), Vector3(0.74, 0.07, 0.74)).box(Vector3(0, -0.04, 0), Vector3(0.72, 0.05, 0.72)); m.paint(INK); for i in 12: var t := _square(i, 0.43); m.push(t); m.box(Vector3(0, 0.05, 0.02), Vector3(0.16, 0.05, 0.16)).box(Vector3(0, 0.10, -0.05), Vector3(0.16, 0.27, 0.04)); m.pop()
 			parts.append({ kit = m, n = 1 }); o.seats = 12
 		"tray":
 			for s in [-1, 1]: k.paint(b).beam(Vector3(s * 1.78, 0.05, -0.55), Vector3(s * 1.78, 2.05, 0), 0.08, 5).beam(Vector3(s * 1.78, 0.05, 0.45), Vector3(s * 1.78, 2.05, 0), 0.08, 5); k.paint(DARK, 11).box(Vector3(s * 1.78, 0.05, 0), Vector3(0.32, 0.14, 1.35)); k.push(Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3(s * 1.78 + 0.12, 2.05, 0))); k.paint(GOLD).cyl(Vector3.ZERO, 0.20, 0.20, 0.24, 9); k.pop()
 			k.paint(WATER, 24).box(Vector3(0, 0.05, 0), Vector3(3.0, 0.02, 1.2)); var m := Kit.new(); m.paint(b).box(Vector3(0, -1.42, 0), Vector3(0.12, 2.1, 0.20)); m.paint(DARK, 26).box(Vector3(0, 0.62, 0), Vector3(0.20, 0.42, 0.42)); m.paint(GOLD).ball(Vector3(0, 0, 0), 0.13, 3, 7); parts.append({ kit = m, n = 2 })
-			var c := Kit.new(); c.paint(a).box(Vector3(0, -0.20, 0), Vector3(2.9, 0.12, 0.72)).box(Vector3(0, -0.12, 0), Vector3(2.9, 0.42, 0.10)); c.paint(b).box(Vector3(-1.40, -0.20, 0), Vector3(0.12, 0.50, 0.78)).box(Vector3(1.40, -0.20, 0), Vector3(0.12, 0.50, 0.78)); c.paint(GOLD, 0, 0.5); for i in 9: c.box(Vector3(-1.2 + i * 0.3, -0.16, 0.365), Vector3(0.07, 0.05, 0.02)).box(Vector3(-1.2 + i * 0.3, -0.16, -0.365), Vector3(0.07, 0.05, 0.02)); parts.append({ kit = c, n = 1 }); o.seats = 24
+			var c := Kit.new(); c.paint(a).box(Vector3(0, -0.20, 0), Vector3(2.9, 0.12, 0.72)).box(Vector3(0, -0.12, 0), Vector3(2.9, 0.42, 0.10)); c.paint(b).box(Vector3(-1.40, -0.20, 0), Vector3(0.12, 0.50, 0.78)).box(Vector3(1.40, -0.20, 0), Vector3(0.12, 0.50, 0.78)); c.paint(GOLD, 0, 0.5); for i in 9: c.box(Vector3(-1.2 + i * 0.3, -0.16, 0.365), Vector3(0.07, 0.05, 0.02)).box(Vector3(-1.2 + i * 0.3, -0.16, -0.365), Vector3(0.07, 0.05, 0.02))
+			parts.append({ kit = c, n = 1 }); o.seats = 24
 		"metronome":
 			for z in [-1.0, 1.0]: for s in [-1, 1]: k.paint(CREAM).beam(Vector3(s * 1.75, 0.05, z * 1.08), Vector3(0, 4.45, z * 0.40), 0.085, 5); k.paint(a, 11).box(Vector3(s * 1.75, 0.05, z * 1.08), Vector3(0.36, 0.16, 0.30))
 			k.paint(a).beam(Vector3(0, 4.45, -0.52), Vector3(0, 4.45, 0.52), 0.17, 8); k.paint(b).ball(Vector3(0, 4.45, 0.55), 0.22, 4, 9).ball(Vector3(0, 4.45, -0.55), 0.22, 4, 9); k.paint(DARK, 15).cyl(Vector3(0, 0.05, 0), 1.05, 1.05, 0.10, 14); var m := Kit.new(); m.paint(a).beam(Vector3(0, 0, 0), Vector3(0, -2.95, 0), 0.10, 6); m.paint(CREAM, 5).beam(Vector3(0, -0.6, 0), Vector3(0, -2.5, 0), 0.118, 6); m.paint(b).box(Vector3(0, 0.1, 0), Vector3(0.42, 0.55, 0.34)); parts.append({ kit = m, n = 1 })
@@ -133,7 +138,7 @@ static func build(id: String, cols: Array[Color]) -> Dictionary:
 			m.paint(a.darkened(0.08)).ball(Vector3(-0.20, 0.20, -0.08), 0.15, 3, 7, 0.7).ball(Vector3(0.20, 0.20, -0.08), 0.15, 3, 7, 0.7); m.paint(b).box(Vector3(0, 0.16, -0.02), Vector3(0.26, 0.05, 0.24)); parts.append({ kit = m, n = 6 }); o.seats = 12
 		"splashpad":
 			k.paint("#8fd4e4", 12).box(Vector3(0, 0.05, -0.05), Vector3(2.8, 0.03, 2.6)); k.paint(b).box(Vector3(0, 0.05, -1.34), Vector3(2.8, 0.09, 0.08)).box(Vector3(-1.38, 0.05, -0.05), Vector3(0.08, 0.09, 2.6)).box(Vector3(1.38, 0.05, -0.05), Vector3(0.08, 0.09, 2.6))
-			k.push(Transform3D(Basis(Vector3.UP, 0.5), Vector3(-0.55, 0.05, -0.55))); k.push(Transform3D(Basis.from_scale(Vector3(0.8, 0.8, 1.2)), Vector3.ZERO)); k.paint(a).ball(Vector3(0, 0.20, 0), 0.42, 5, 10, 0.85, 0.0, 0.62); k.pop(); k.paint(CREAM).ball(Vector3(0, 0.12, 0.20), 0.29, 3, 8, 0.6); k.paint(INK).ball(Vector3(-0.24, 0.34, 0.33), 0.045, 2, 6).ball(Vector3(0.24, 0.34, 0.33), 0.045, 2, 6); k.paint(a).beam(Vector3(0, 0.25, -0.45), Vector3(0, 0.46, -0.68), 0.09, 5, 0.05).box(Vector3(0, 0.45, -0.72), Vector3(0.44, 0.05, 0.17)); k.pop()
+			k.push(Transform3D(Basis(Vector3.UP, 0.5), Vector3(-0.55, 0.05, -0.55))); k.push(Transform3D(Basis.from_scale(Vector3(0.8, 0.8, 1.2)), Vector3.ZERO)); k.paint(a).ball(Vector3(0, 0.20, 0), 0.42, 5, 10, 0.85, 0.0, 0.62); k.pop(); k.paint(CREAM).ball(Vector3(0, 0.12, 0.20), 0.29, 3, 8, 0.6); k.paint(INK).ball(Vector3(-0.205, 0.30, 0.30), 0.045, 2, 6).ball(Vector3(0.205, 0.30, 0.30), 0.045, 2, 6); k.paint(a).beam(Vector3(0, 0.25, -0.45), Vector3(0, 0.46, -0.68), 0.09, 5, 0.05).box(Vector3(0, 0.45, -0.72), Vector3(0.44, 0.05, 0.17)); k.pop()
 			k.paint(CREAM, 5).cyl(Vector3(0.80, 0.05, -0.70), 0.06, 0.06, 1.0, 6); k.paint("#e2574f", 17).ball(Vector3(0.80, 0.98, -0.70), 0.46, 4, 11, 0.5, 0.0, 0.5); k.paint(CREAM).beam(Vector3(0.25, 0.05, 0.75), Vector3(0.25, 1.3, 0.75), 0.03, 4).beam(Vector3(0.95, 0.05, 0.75), Vector3(0.95, 1.3, 0.75), 0.03, 4).beam(Vector3(0.25, 1.28, 0.75), Vector3(0.95, 1.28, 0.75), 0.03, 4)
 			var j := Kit.new(); j.paint("#e2fbfb", 0, 0.25).cyl(Vector3.ZERO, 0.03, 0.055, 1.0, 5); j.ball(Vector3(0, 1.0, 0), 0.10, 2, 6, 0.4); parts.append({ kit = j, n = 9 }); var c := Kit.new(); c.paint("#e8a33a", 14).cyl(Vector3(0, -0.24, 0), 0.13, 0.20, 0.30, 9, true, false); c.paint(WATER, 24, 0.1).ring(Vector3(0, 0.03, 0), 0.0, 0.18, 8); parts.append({ kit = c, n = 1 }); o.seats = 14
 		"wavepool":
@@ -142,7 +147,8 @@ static func build(id: String, cols: Array[Color]) -> Dictionary:
 			for i: int in [0, 1, 4, 5]:
 				var x := -2.2 + i * 0.88; k.paint(CREAM).beam(Vector3(x, 0.30, 1.42), Vector3(x, 0.98, 1.42), 0.018, 4); k.paint([Color("#e2574f"), a, Color("#f2bc52")][i % 3], 5).cyl(Vector3(x, 0.90, 1.42), 0.36, 0.0, 0.17, 8, false); k.paint([Color("#f2bc52"), Color("#e2574f"), a][i % 3], 6).box(Vector3(x + 0.26, 0.36, 1.32), Vector3(0.18, 0.05, 0.40))
 			var m := Kit.new(); m.paint(WATER, 24, 0.05).quad(Vector3(-2.77, 0, 0.72), Vector3(2.77, 0, 0.72), Vector3(2.77, 0, -2.26), Vector3(-2.77, 0, -2.26)); parts.append({ kit = m, n = 1 }); var f := Kit.new(); f.paint("#eefcf8", 0, 0.2); f.push(Transform3D(Basis.from_scale(Vector3(1, 0.55, 1)), Vector3.ZERO)); f.beam(Vector3(-2.7, 0, 0), Vector3(2.7, 0, 0), 0.085, 6); f.pop(); f.paint("#7fd8dc", 24).box(Vector3(0, -0.03, -0.11), Vector3(5.4, 0.045, 0.18)); parts.append({ kit = f, n = 3 })
-			var r := Kit.new(); r.paint("#ffffff", 0); for i in 8: var t := TAU * i / 8.0; var u := TAU * (i + 1) / 8.0; r.paint("#ffffff" if i % 2 == 0 else "#fff0d0").beam(Vector3(cos(t) * 0.13, 0, sin(t) * 0.13), Vector3(cos(u) * 0.13, 0, sin(u) * 0.13), 0.045, 5); parts.append({ kit = r, n = 24 }); o.tint = ["#e2574f", "#f2bc52", "#d1568e", "#6cac4c", "#a58ad0", "#e8843a"]; o.seats = 24
+			var r := Kit.new(); r.paint("#ffffff", 0); for i in 8: var t := TAU * i / 8.0; var u := TAU * (i + 1) / 8.0; r.paint("#ffffff" if i % 2 == 0 else "#fff0d0").beam(Vector3(cos(t) * 0.13, 0, sin(t) * 0.13), Vector3(cos(u) * 0.13, 0, sin(u) * 0.13), 0.045, 5)
+			parts.append({ kit = r, n = 24 }); o.tint = ["#e2574f", "#f2bc52", "#d1568e", "#6cac4c", "#a58ad0", "#e8843a"]; o.seats = 24
 	return o
 
 # ---- helpers for shapes that riders follow
@@ -182,74 +188,118 @@ static func _t(p: Vector3, b := Basis.IDENTITY) -> Transform3D: return Transform
 static func _y(a: float) -> Basis: return Basis(Vector3.UP, a)
 static func _look(d: Vector3) -> Basis: return Basis(Vector3.UP, atan2(d.x, d.z))
 
-static func pose(v: Object, id: String, u: float, go: bool, t: float) -> void:
+# ---- where people sit on something that moves as one piece, seen from that piece. Always the same, so worked out once.
+const HALF := Basis(Vector3(-1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, -1)) # half a turn
+const TEES: PackedVector2Array = [Vector2(-1.5, -0.7), Vector2(-1.1, -0.6), Vector2(-0.4, -0.6), Vector2(0.7, -0.65), Vector2(1.4, -0.9), Vector2(-1.5, 0.5), Vector2(-1.2, 0.7), Vector2(-0.4, 0.4), Vector2(0.2, 0.6), Vector2(1.0, 0.5), Vector2(1.4, 0.3), Vector2(1.5, 0.75)]
+static var _sits := {}
+static func sits(id: String) -> Array[Transform3D]:
+	if _sits.has(id): return _sits[id]
+	var o: Array[Transform3D] = []
+	match id:
+		"cups": for j in 3: var e := TAU * j / 3.0; o.append(_t(Vector3(cos(e) * 0.17, 0.12, sin(e) * 0.17), _y(-e - PI * 0.5)))
+		"kraken": for j in 3: var w := TAU * j / 3.0; o.append(_t(Vector3(cos(w) * 0.04, 0.07, sin(w) * 0.04), _y(PI * 0.5 - w))) # back to back, so that everybody sees something
+		"galleon": for i in 24: var row := i / 3; o.append(_t(Vector3(-1.05 + row * 0.30, -1.94, (i % 3 - 1) * 0.22), _y(PI * 0.5 if row < 4 else -PI * 0.5)))
+		"plummet": for i in 12: o.append(_t(Vector3(0, 0.11, 0)) * _square(i, 0.46))
+		"tray": for i in 24: o.append(_t(Vector3(-1.18 + (i % 12) * 0.215, -0.08, 0.17 if i < 12 else -0.17), _y(0.0 if i < 12 else PI)))
+		"metronome": for i in 28: var q := TAU * i / 28.0; o.append(_t(Vector3(cos(q) * 0.96, -0.13, sin(q) * 0.96), _y(PI * 0.5 - q)))
+		"slingshot": for i in 8: o.append(_t(Vector3((i % 4 - 1.5) * 0.19, -0.02, 0.12 if i < 4 else -0.12), _y(0.0 if i < 4 else PI)))
+	_sits[id] = o; return o
+
+## A place to look from where nobody is seen sitting, or while everybody still waits. lead: where the first part of the ride is now.
+static func perch(id: String, i: int, lead: Transform3D) -> Transform3D:
+	match id:
+		"tower":
+			var q := _y(i * PI * 0.5 + 0.2)
+			return lead * _t(q * Vector3(0, 0.065, 0.50), q)
+		"lookout": return _t(_helix(0.0) + Vector3(0, 0.02, 0), _look(_helix(0.02) - _helix(0.0)))
+	return _t(Vector3(0, 1, 0))
+
+## Puts every moving part in its place. This runs for every ride on screen in every frame: seats come last, and only those that somebody sits on (the first v.wanted).
+static func pose(v: RideView, id: String, u: float, go: bool, t: float) -> void:
 	if not go: u = 0.0
+	var n := v.wanted
 	match id:
 		"castle":
-			for i in 8: var p := Vector3((i % 4 - 1.5) * 0.36, 0.34, -0.38 + (i / 4) * 0.52); v.seat(i, _t(p + Vector3(0, absf(sin(t * 5.2 + i * 1.7)) * (0.42 if go else 0.05), 0), _y(i * 1.3 + t * 0.5)), go)
+			for i in n: v.seat(i, Transform3D(Basis(Vector3.UP, i * 1.3 + t * 0.5), Vector3((i % 4 - 1.5) * 0.36, 0.34 + absf(sin(t * 5.2 + i * 1.7)) * (0.42 if go else 0.05), -0.38 + (i / 4) * 0.52)), go)
 		"carousel":
-			var a := -ramp(u) * TAU * 5.0; v.put(0, 0, _t(Vector3.ZERO, _y(a)))
-			for i in 16: var outer := i < 10; var q := a + (TAU * i / 10.0 if outer else TAU * (i - 10) / 6.0 + 0.3); var r := 1.06 if outer else 0.66; var b := _y(-q) ; var x := _t(Vector3(cos(q) * r, 0.16 + (sin(a * 2.4 + i * 2.1) * 0.09 + 0.05 if go else 0.05), sin(q) * r), _y(-q + PI)); v.put(1, i, x); v.seat(i, x * _t(Vector3(0, 0.38, 0)), false)
+			var a := -ramp(u) * TAU * 5.0; v.put(0, 0, _t(Vector3.ZERO, _y(-a)))
+			for i in 16:
+				var at := Finery.place(i); var q := a + at.x; var r := at.y
+				var x := Transform3D(Basis(Vector3.UP, PI - q), Vector3(cos(q) * r, 0.16 + (sin(a * 2.4 + i * 2.1) * 0.09 + 0.05 if go else 0.05), sin(q) * r)); v.put(1, i, x)
+				if i < n: v.seat(i, x.translated_local(Vector3(0, 0.385, -0.105)), false)
 		"lookout":
-			for i in 6: var q := fposmod(u * 2.0 - i * 0.12, 1.0); var p := _helix(q); var e := _helix(q + 0.02); v.seat(i, _t(p + Vector3(0, 0.02, 0), _look(e - p)) if go and u * 2.0 - i * 0.12 > 0.0 and u * 2.0 - i * 0.12 < 2.0 else _t(Vector3(0, -90, 0)), q > 0.2)
+			for i in n:
+				var q := u * 2.0 - i * 0.12
+				if go and q > 0.0 and q < 2.0: q = fposmod(q, 1.0); var p := _helix(q); v.seat(i, Transform3D(_look(_helix(q + 0.02) - p), p + Vector3(0, 0.02, 0)), q > 0.2)
+				else: v.seat(i, _t(Vector3(0, -90, 0)), false)
 		"cups":
-			var a := ramp(u) * TAU * 4.0; v.put(0, 0, _t(Vector3.ZERO, _y(a)))
+			var a := ramp(u) * TAU * 4.0; v.put(0, 0, _t(Vector3.ZERO, _y(a))); var up := push(u) > 0.9; var three := sits(id)
 			for i in 6:
-				var q := -a + TAU * i / 6.0; var c := _t(Vector3(cos(q) * 0.84, 0.16, sin(q) * 0.84), _y(a * (2.6 if i % 2 == 0 else -2.2) + i)); v.put(1, i, c)
-				for j in 3: var e := TAU * j / 3.0; v.seat(i * 3 + j, c * _t(Vector3(cos(e) * 0.17, 0.12, sin(e) * 0.17), _y(-e - PI * 0.5)), push(u) > 0.9)
+				var q := -a + TAU * i / 6.0; var c := Transform3D(Basis(Vector3.UP, a * (2.6 if i % 2 == 0 else -2.2) + i), Vector3(cos(q) * 0.84, 0.16, sin(q) * 0.84)); v.put(1, i, c)
+				for j in range(i * 3, mini(n, i * 3 + 3)): v.seat(j, c * three[j % 3], up)
 		"wheel":
 			var a := -ramp(u, 0.08) * TAU * 2.0; v.put(0, 0, _t(Vector3(0, 2.75, 0), Basis(Vector3.BACK, a)))
-			for i in 12: var q := a + TAU * i / 12.0; var x := _t(Vector3(cos(q) * 2.2, 2.75 + sin(q) * 2.2, 0), Basis(Vector3.BACK, sin(t * 1.3 + i) * 0.05)); v.put(1, i, x); v.seat(i * 2, x * _t(Vector3(-0.09, -0.38, 0)), false); v.seat(i * 2 + 1, x * _t(Vector3(0.09, -0.38, 0)), false)
+			for i in 12:
+				var q := a + TAU * i / 12.0; var x := Transform3D(Basis(Vector3.BACK, sin(t * 1.3 + i) * 0.05), Vector3(cos(q) * 2.2, 2.75 + sin(q) * 2.2, 0)); v.put(1, i, x)
+				if i * 2 < n: v.seat(i * 2, x.translated_local(Vector3(-0.09, -0.38, 0)), false)
+				if i * 2 + 1 < n: v.seat(i * 2 + 1, x.translated_local(Vector3(0.09, -0.38, 0)), false)
 		"maze":
-			var w: PackedVector3Array = _maze().walk; var n := w.size()
-			for i in 14: var q := fposmod(t * 0.55 * (1.0 if i % 3 else 0.7) + i * n / 14.0, n); var k := int(q); var p := w[k]; var e := w[(k + 1) % n]; v.seat(i, _t(p.lerp(e, q - k) + Vector3(0, 0.12, 0), _look(e - p)), false)
+			if n > 0:
+				var w: PackedVector3Array = _maze().walk; var m := w.size()
+				for i in n: var q := fposmod(t * 0.55 * (1.0 if i % 3 else 0.7) + i * m / 14.0, m); var k := int(q); var p := w[k]; var e := w[(k + 1) % m]; v.seat(i, Transform3D(_look(e - p), p.lerp(e, q - k) + Vector3(0, 0.12, 0)), false)
 		"golf":
-			v.put(0, 0, _t(Vector3(0.15, 0.86, -0.62), Basis(Vector3.BACK, t * 0.9))); var at := [[-1.5, -0.7], [-1.1, -0.6], [-0.4, -0.6], [0.7, -0.65], [1.4, -0.9], [-1.5, 0.5], [-1.2, 0.7], [-0.4, 0.4], [0.2, 0.6], [1.0, 0.5], [1.4, 0.3], [1.5, 0.75]]
-			for i in 12: v.seat(i, _t(Vector3(at[i][0], 0.24, at[i][1]), _y(i * 1.9 + sin(t * 1.1 + i) * 0.5)), false)
+			v.put(0, 0, _t(Vector3(0.15, 0.86, -0.62), Basis(Vector3.BACK, t * 0.9)))
+			for i in n: v.seat(i, Transform3D(Basis(Vector3.UP, i * 1.9 + sin(t * 1.1 + i) * 0.5), Vector3(TEES[i].x, 0.24, TEES[i].y)), false)
 		"tower":
 			var y := 0.75 + (smoothstep(0.05, 0.38, u) - smoothstep(0.66, 0.96, u)) * 10.2; v.put(0, 0, _t(Vector3(0, y, 0), _y(smoothstep(0.1, 0.9, u) * TAU * 1.5)))
 		"manor":
-			for i in 6: var a := t * (0.7 + i * 0.08) + i; var r := 0.8 + (i % 3) * 0.35; v.put(0, i, _t(Vector3(0.8 + cos(a) * r, 2.5 + sin(t * 1.3 + i * 2) * 0.35 + (i % 2) * 0.4, -0.4 + sin(a) * r), _y(-a) * Basis.from_scale(Vector3(1, 1.0 + sin(t * 14 + i * 2) * 1.6, 1))))
+			for i in 6: var a := t * (0.7 + i * 0.08) + i; var r := 0.8 + (i % 3) * 0.35; v.put(0, i, Transform3D(Basis(Vector3.UP, -a).scaled_local(Vector3(1, 1.0 + sin(t * 14 + i * 2) * 1.6, 1)), Vector3(0.8 + cos(a) * r, 2.5 + sin(t * 1.3 + i * 2) * 0.35 + (i % 2) * 0.4, -0.4 + sin(a) * r)))
 			var g := fmod(t * 0.16, 1.0); var up := smoothstep(0.0, 0.12, g) - smoothstep(0.35, 0.47, g); v.put(1, 0, _t(Vector3(-0.15, 1.1 + up * 1.35, -0.35), _y(sin(t * 2.0) * 0.5)) if up > 0.02 else _t(Vector3(0, -90, 0)))
 		"swings":
 			var a := ramp(u) * TAU * 6.5; var s := push(u, 0.25); var up := smoothstep(0, 1, s); var tip := Basis(Vector3(cos(t * 0.9), 0, sin(t * 0.9)), 0.12 * up); var c := Vector3(0, 2.10 + up * 0.42, 0); v.put(0, 0, _t(c, tip * _y(a))); var th := s * s * 0.74
-			for i in 20: var outer := i < 13; var q := a + (TAU * i / 13.0 if outer else TAU * (i - 13) / 7.0 + 0.2); var r := 1.02 if outer else 0.62; var x := _t(c, tip * _y(q)) * _t(Vector3(r, 0.16, 0), Basis(Vector3.BACK, th + sin(t * 2.0 + i) * 0.03)) * _t(Vector3.ZERO, _y(PI)); v.put(1, i, x); v.seat(i, x * _t(Vector3(0, -1.0, 0)), s > 0.8)
+			for i in 20:
+				var q := a + (TAU * i / 13.0 if i < 13 else TAU * (i - 13) / 7.0 + 0.2); var arm := tip * Basis(Vector3.UP, q)
+				var x := Transform3D(arm * Basis(Vector3.BACK, th + sin(t * 2.0 + i) * 0.03) * HALF, c + arm * Vector3(1.02 if i < 13 else 0.62, 0.16, 0)); v.put(1, i, x)
+				if i < n: v.seat(i, Transform3D(x.basis, x.origin - x.basis.y), s > 0.8)
 		"bumper":
 			for i in 7:
-				var f := t * (1.0 if go else 0.0) * (0.55 + i * 0.045) + i * 2.3; var p := Vector3(sin(f * 1.31 + i) * 1.42, 0.11, sin(f * 0.97 + i * 1.9) * 0.93 - 0.06); var e := Vector3(cos(f * 1.31 + i) * 1.31 * 1.42, 0, cos(f * 0.97 + i * 1.9) * 0.97 * 0.93); var x := _t(p, _look(e) * Basis(Vector3.RIGHT, sin(f * 7.0) * 0.03 if go else 0.0)); v.put(0, i, x); v.seat(i * 2, x * _t(Vector3(-0.07, 0.12, -0.02)), false); v.seat(i * 2 + 1, x * _t(Vector3(0.07, 0.12, -0.02)), false)
+				var f := (t * (0.55 + i * 0.045) if go else 0.0) + i * 2.3; var b := Basis(Vector3.UP, atan2(cos(f * 1.31 + i) * 1.31 * 1.42, cos(f * 0.97 + i * 1.9) * 0.97 * 0.93))
+				if go: b *= Basis(Vector3.RIGHT, sin(f * 7.0) * 0.03)
+				var x := Transform3D(b, Vector3(sin(f * 1.31 + i) * 1.42, 0.11, sin(f * 0.97 + i * 1.9) * 0.93 - 0.06)); v.put(0, i, x)
+				if i * 2 < n: v.seat(i * 2, x.translated_local(Vector3(-0.07, 0.12, -0.02)), false)
+				if i * 2 + 1 < n: v.seat(i * 2 + 1, x.translated_local(Vector3(0.07, 0.12, -0.02)), false)
 		"galleon":
-			var a := sin(u * TAU * 8.0) * 1.18 * push(u, 0.42); var x := _t(Vector3(0, 3.0, 0), Basis(Vector3.BACK, a)); v.put(0, 0, x)
-			for i in 24: var row := i / 3; v.seat(i, x * _t(Vector3(-1.05 + row * 0.30, -2.02, (i % 3 - 1) * 0.22), _y(PI * 0.5 if row < 4 else -PI * 0.5)), absf(a) > 0.6)
+			var a := sin(u * TAU * 8.0) * 1.18 * push(u, 0.42); var x := _t(Vector3(0, 3.0, 0), Basis(Vector3.BACK, a)); v.put(0, 0, x); v.carry(x, sits(id), absf(a) > 0.6)
 		"kraken":
-			var a := ramp(u) * TAU * 5.0; var s := push(u); v.put(0, 0, _t(Vector3(0, sin(t * 2) * 0.03, 0), _y(sin(t * 0.7) * 0.4)))
+			var a := ramp(u) * TAU * 5.0; var s := push(u); v.put(0, 0, _t(Vector3(0, sin(t * 2) * 0.03, 0), _y(sin(t * 0.7) * 0.4))); var three := sits(id); var c := Vector3(0, 0.42, 0)
 			for i in 8:
-				var q := -a - TAU * i / 8.0; var lift := 0.15 + s * (0.42 + sin(a * 1.7 + i * 1.57) * 0.34); var b := _y(-q) * Basis(Vector3.BACK, lift); var c := Vector3(0, 0.42, 0); v.put(1, i, _t(c, b)); var e := c + b * Vector3(1.40, 0.0, 0); var pod := _t(e, _y(a * 2.6 + i)); v.put(2, i, pod)
-				for j in 3: var w := TAU * j / 3.0; v.seat(i * 3 + j, pod * _t(Vector3(cos(w) * 0.12, 0.04, sin(w) * 0.12), _y(-w - PI * 0.5)), s > 0.9)
+				var b := Basis(Vector3.UP, a + TAU * i / 8.0) * Basis(Vector3.BACK, 0.15 + s * (0.42 + sin(a * 1.7 + i * 1.57) * 0.34)); v.put(1, i, Transform3D(b, c)); var pod := Transform3D(Basis(Vector3.UP, a * 2.6 + i), c + b.x * 1.40); v.put(2, i, pod)
+				for j in range(i * 3, mini(n, i * 3 + 3)): v.seat(j, pod * three[j % 3], s > 0.9)
 		"plummet":
 			var y := 0.35; if u < 0.55: y += smoothstep(0.02, 0.55, u) * 11.1
 			elif u < 0.68: y += 11.1
 			else: var q := (u - 0.68) / 0.09; y += maxf(1.6, 11.1 - q * q * 9.5) if q < 1.0 else 1.6 * (1.0 - smoothstep(0.77, 0.97, u)) + sin((u - 0.77) * 90.0) * 0.18 * (1.0 - smoothstep(0.77, 0.85, u))
-			var x := _t(Vector3(0, y, 0)); v.put(0, 0, x); for i in 12: v.seat(i, x * _t(Vector3(0, 0.11, 0)) * _square(i, 0.46), u > 0.6 and u < 0.8)
+			var x := _t(Vector3(0, y, 0)); v.put(0, 0, x); v.carry(x, sits(id), u > 0.6 and u < 0.8)
 		"tray":
 			var s := push(u, 0.10); var a := sin(u * TAU * 1.0) * 2.4 + ramp(u) * TAU * 3.0; var turn := sin(u * TAU * 2.5) * 2.6 * s + (ramp(u) * TAU * 2.0); var c := Vector3(0, 2.05, 0); if not go: a = 0.0; turn = 0.0
 			for i in 2: v.put(0, i, _t(Vector3([-1.62, 1.62][i], c.y, 0), Basis(Vector3.RIGHT, a)))
-			var x := _t(c + Basis(Vector3.RIGHT, a) * Vector3(0, -1.36, 0), Basis(Vector3.RIGHT, turn)); v.put(1, 0, x); for i in 24: v.seat(i, x * _t(Vector3(-1.18 + (i % 12) * 0.215, -0.08, 0.17 if i < 12 else -0.17), _y(0.0 if i < 12 else PI)), s > 0.9)
+			var x := _t(c + Basis(Vector3.RIGHT, a) * Vector3(0, -1.36, 0), Basis(Vector3.RIGHT, turn)); v.put(1, 0, x); v.carry(x, sits(id), s > 0.9)
 		"metronome":
-			var a := sin(u * TAU * 7.0) * 1.42 * push(u, 0.40); var x := _t(Vector3(0, 4.45, 0), Basis(Vector3.BACK, a)); v.put(0, 0, x); var r := x * _t(Vector3(0, -2.95, 0), _y(ramp(u) * TAU * 6.0)); v.put(1, 0, r)
-			for i in 28: var q := TAU * i / 28.0; v.seat(i, r * _t(Vector3(cos(q) * 0.96, -0.13, sin(q) * 0.96), _y(PI * 0.5 - q)), absf(a) > 0.8)
+			var a := sin(u * TAU * 7.0) * 1.42 * push(u, 0.40); var x := _t(Vector3(0, 4.45, 0), Basis(Vector3.BACK, a)); v.put(0, 0, x); var r := x * _t(Vector3(0, -2.95, 0), _y(ramp(u) * TAU * 6.0)); v.put(1, 0, r); v.carry(r, sits(id), absf(a) > 0.8)
 		"slingshot":
 			var y := 0.42; if u > 0.12: var q := (u - 0.12) / 0.80; y = 4.6 + (cos(q * TAU * 4.0) * -4.18) * pow(1.0 - clampf(q, 0, 1), 0.9) - smoothstep(0.55, 1.0, q) * 4.18
 			var x := _t(Vector3(0, maxf(0.42, y), 0), Basis(Vector3.RIGHT, sin(u * 40.0) * 0.5 * push(u, 0.3) if u > 0.12 else 0.0)); v.put(0, 0, x)
 			for i in 2: var top := Vector3([-1.29, 1.29][i], 8.1, 0); var e := x * Vector3([-0.43, 0.43][i], 0.40, 0); var d := top - e; v.put(1, i, _t(e, Basis(Quaternion(Vector3.UP, d.normalized())) * Basis.from_scale(Vector3(1, d.length(), 1))))
-			for i in 8: v.seat(i, x * _t(Vector3((i % 4 - 1.5) * 0.19, -0.02, 0.12 if i < 4 else -0.12), _y(0.0 if i < 4 else PI)), go)
+			v.carry(x, sits(id), go)
 		"splashpad":
-			for i in 9: var h := maxf(0.02, sin(t * 1.4 + i * 2.2) * 0.75) if go else 0.12; v.put(0, i, _t(Vector3(-0.1 + (i % 3) * 0.42, 0.07, -0.35 + (i / 3) * 0.42) if i < 8 else Vector3(-0.55, 0.42, -0.55), Basis.from_scale(Vector3(1, h, 1))))
+			for i in 9: v.put(0, i, Transform3D(Basis.from_scale(Vector3(1, maxf(0.02, sin(t * 1.4 + i * 2.2) * 0.75) if go else 0.12, 1)), Vector3(-0.1 + (i % 3) * 0.42, 0.07, -0.35 + (i / 3) * 0.42) if i < 8 else Vector3(-0.55, 0.42, -0.55)))
 			var q := fmod(t * 0.14, 1.0); v.put(1, 0, _t(Vector3(0.6, 1.12, 0.75), Basis(Vector3.RIGHT, smoothstep(0.80, 0.88, q) * 2.1 * (1.0 - smoothstep(0.94, 1.0, q)))))
-			for i in 14: var f := t * (0.5 + (i % 5) * 0.08) + i * 1.7; v.seat(i, _t(Vector3(sin(f) * 1.15, 0.19 + absf(sin(t * 6.0 + i)) * 0.06, cos(f * 0.83 + i) * 1.0), _y(f + PI * 0.5)), i % 3 == 0)
+			for i in n: var f := t * (0.5 + (i % 5) * 0.08) + i * 1.7; v.seat(i, Transform3D(Basis(Vector3.UP, f + PI * 0.5), Vector3(sin(f) * 1.15, 0.19 + absf(sin(t * 6.0 + i)) * 0.06, cos(f * 0.83 + i) * 1.0)), i % 3 == 0)
 		"wavepool":
-			var big := push(u, 0.2) if go else 0.15; v.put(0, 0, _t(Vector3(0, 0.30 + sin(t * 1.5) * 0.02, 0)))
-			for i in 3: var q := fmod(t * 0.20 + i / 3.0, 1.0); v.put(1, i, _t(Vector3(0, 0.31 + sin(q * PI) * 0.12 * big, -2.0 + q * 2.65), Basis.from_scale(Vector3(1, 0.4 + big * 1.4 * sin(q * PI), 0.6 + big))))
+			var big := push(u, 0.2) if go else 0.15; v.put(0, 0, _t(Vector3(0, 0.30 + sin(t * 1.5) * 0.02, 0))); var crest := PackedFloat32Array()
+			for i in 3: var q := fmod(t * 0.20 + i / 3.0, 1.0); crest.append(-2.0 + q * 2.65); v.put(1, i, _t(Vector3(0, 0.31 + sin(q * PI) * 0.12 * big, crest[i]), Basis.from_scale(Vector3(1, 0.4 + big * 1.4 * sin(q * PI), 0.6 + big))))
+			var a := crest[0]; var b := crest[1]; var c := crest[2]
 			for i in 24:
-				var p := Vector3(-2.3 + (i % 8) * 0.66 + sin(i * 3.1) * 0.15, 0.0, -1.85 + (i / 8) * 0.72 + cos(i * 2.3) * 0.15); var h := 0.0
-				for j in 3: var q := fmod(t * 0.20 + j / 3.0, 1.0); h += maxf(0.0, 1.0 - absf(p.z - (-2.0 + q * 2.65)) * 3.2) * 0.16 * big
-				var x := _t(Vector3(p.x + sin(t * 0.5 + i) * 0.08, 0.31 + h, p.z), _y(i * 1.1 + t * 0.15)); v.put(2, i, x); v.seat(i, x * _t(Vector3(0, -0.02, 0)), h > 0.08)
+				var z := -1.85 + (i / 8) * 0.72 + cos(i * 2.3) * 0.15; var h := (maxf(0.0, 1.0 - absf(z - a) * 3.2) + maxf(0.0, 1.0 - absf(z - b) * 3.2) + maxf(0.0, 1.0 - absf(z - c) * 3.2)) * 0.16 * big
+				var x := Transform3D(Basis(Vector3.UP, i * 1.1 + t * 0.15), Vector3(-2.3 + (i % 8) * 0.66 + sin(i * 3.1) * 0.15 + sin(t * 0.5 + i) * 0.08, 0.31 + h, z)); v.put(2, i, x)
+				if i < n: x.origin.y -= 0.02; v.seat(i, x, h > 0.08)

@@ -8,6 +8,7 @@ import path from 'node:path';
 import WebSocket from 'ws';
 import { start } from '../server.mjs';
 import { openStore, address } from '../store.mjs';
+import { nap, watched } from './calm.mjs';
 
 const park = (word) => Buffer.concat([Buffer.from('CWLD\x01'), Buffer.from(word.padEnd(40, '.'))]);
 const word = (b) => b.toString('latin1', 5).replace(/\.+$/, '');
@@ -18,7 +19,7 @@ async function world(more = {}) {
   await fs.writeFile(path.join(root, 'index.html'), '<html><head><title>Coaster World</title><meta property="og:title" content="x"><meta property="og:image" content="/share.png"></head></html>');
   await fs.writeFile(path.join(root, 'index.js'), 'let a = 1;');
   await fs.writeFile(path.join(dir, 'secret.txt'), 'no');
-  const open = async () => start({ port: 0, root, store: await openStore(process.env.TEST_DATABASE_URL ? { DATABASE_URL: process.env.TEST_DATABASE_URL } : { DATA_DIR: path.join(dir, 'data') }), wait: 300, quiet: 500, linger: 200, flushEvery: 50, ...more });
+  const open = async () => watched(await start({ port: 0, root, store: await openStore(process.env.TEST_DATABASE_URL ? { DATABASE_URL: process.env.TEST_DATABASE_URL } : { DATA_DIR: path.join(dir, 'data') }), wait: 300, quiet: 500, linger: 200, flushEvery: 50, ...more }));
   const s = await open();
   return { dir, s, open, base: `http://localhost:${s.port}`, async end(q = s) { await q.stop(); await fs.rm(dir, { recursive: true, force: true }); } };
 }
@@ -43,7 +44,6 @@ class Player {
   snap(b, n = 0) { this.say({ t: 'snap', n, info: { title: 'Willow Bay', guests: 20 } }); this.blob(b); }
   end() { this.w.close(); }
 }
-const nap = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
 test('files: the game, its folder and nothing else', async () => {
   const W = await world();
@@ -416,6 +416,31 @@ test('the newer copy wins', async () => {
   assert.equal(d.park, 'mine');
   d.end();
   await W.end();
+});
+
+test('a game that is too old is told so, and newer ones are let in', async () => {
+  const W = await world(), many = [];
+  await fs.writeFile(path.join(W.dir, 'web/build.json'), '{"debug":false,"game":3}');
+  const s = await W.open(), ask = async (m) => { const p = new Player(s.port, 'Ann'); many.push(p); await p.up; p.say(m); if (m.t === 'make') p.blob(park('x')); return [p, await p.next('no', 'in')]; };
+  for (const v of [undefined, null, 0, 2, 'x', {}]) assert.deepEqual((await ask({ t: 'make', v, info: { title: 'Bay' } }))[1], { t: 'no', why: 'old' }, String(v));
+  await nap(50);
+  assert.equal(s.rooms.size, 0); // the park that came with it is not kept either
+  const [a, here] = await ask({ t: 'make', v: 3, info: { title: 'Bay' } });
+  assert.equal(here.t, 'in');
+  assert.equal((await ask({ t: 'join', v: 2, code: here.code }))[1].why, 'old');
+  const b = ask({ t: 'join', v: 4, code: here.code });
+  await a.hand(park('x'));
+  assert.equal((await b)[1].t, 'in');
+  assert.equal((await ask({ t: 'join', v: 3, code: 'ZZZZZZZZ' }))[1].why, 'missing');
+  for (const p of many) p.end();
+  await s.stop();
+  await W.end();
+});
+
+test('the page that goes with this server holds the game that the scripts say', async () => {
+  const at = (p) => new URL('../' + p, import.meta.url), game = Number((await fs.readFile(at('project/src/net/net.gd'), 'utf8')).match(/^const GAME := (\d+)/m)[1]);
+  assert.ok(game > 1);
+  assert.equal(JSON.parse(await fs.readFile(at('build/web/build.json'), 'utf8')).game, game, 'build the page again: node tools/build.mjs web');
 });
 
 test('rubbish is ignored', async () => {

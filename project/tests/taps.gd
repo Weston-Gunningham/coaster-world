@@ -37,7 +37,8 @@ func _process(_dt: float) -> bool:
 	if left <= 0: _next()
 	else:
 		left -= 1
-		_deed()
+		if left % 50 == 0: _still_there()
+		else: _deed()
 	return false
 ## The road that a real finger takes: the engine makes the mouse of a phone by itself.
 func _send(e: InputEvent) -> void:
@@ -73,6 +74,17 @@ func _next() -> void:
 		g.co = c
 		g.slot = "busy"
 		g._go()
+	elif how == 2:
+		_count("a park from before there was flat land")
+		await g.ground(7 + R.randi() % 3, "meadow", Land.HILLY)
+		var c := Company.new()
+		c.free = R.randf() < 0.5
+		c.open_site("meadow", 7, "Old", Land.HILLY)
+		c.cash = 1000000.0
+		Demo.run(c, false)
+		g.co = c
+		g.slot = Save.fresh()
+		g._go()
 	else:
 		_count("a new park")
 		await g.begin(NAMES[R.randi() % NAMES.size()], how > 3, 7 + R.randi() % 3)
@@ -90,6 +102,11 @@ func _start_with_something() -> void:
 		g.take_tool(func() -> Tool: return TrackTool.new(all[R.randi() % all.size()]))
 		_count("began in the designer")
 	elif x < 0.6:
+		var shapes := Dig.SHAPES.keys()
+		var k: String = shapes[R.randi() % shapes.size()]
+		if g.park.land.recipe == Land.FLAT_LAND: g.take_tool(func() -> Tool: return DigTool.new(Dig.SHAPES[k].kind, k if R.randf() < 0.6 else ""))
+		_count("began with a lake or a hill")
+	elif x < 0.75:
 		for i in 90: await process_frame # the models come one after another
 		var l: Array = g.world.rides.values()
 		if l.is_empty() or not g.playing: return
@@ -142,6 +159,92 @@ func _come_back() -> void: # everybody puts everything down, comes back in and s
 	print("ends with $%d, %d rides, %d parks, %d people here, keeper %s" % [g.co.cash, g.park.rides.size(), g.co.parks.size(), g.net.people.size(), g.net.keeps()])
 	going = false
 
+func _apart(a: Park, b: Park) -> String: # what is in one park and not in the other
+	var s := ""
+	for k: String in ["h", "water", "own", "kind"]: if hash(a.land.get(k)) != hash(b.land.get(k)): s += "land %s, " % k
+	for r: Ride in b.rides.values():
+		var q: Ride = a.rides.get(r.id)
+		if q == null: s += "%s is missing, " % r.key
+		elif [q.x, q.y, q.z, q.rot, q.level, q.built, q.list.size(), q.key] != [r.x, r.y, r.z, r.rot, r.level, r.built, r.list.size(), r.key]: s += "%s: level %d and %d, built %s and %s, job '%s' and '%s', %.2f s to go, " % [r.key, q.level, r.level, q.built, r.built, q.job, r.job, r.done_t - g.co.now()]
+	for p: Vector3i in b.net.at:
+		var i: int = b.net.at[p]
+		var j: int = a.net.at.get(p, -1)
+		if j < 0: s += "path %s is missing, " % p
+		elif [a.net.style[j], a.net.queue[j], a.net.extra[j] % 32] != [b.net.style[i], b.net.queue[i], b.net.extra[i] % 32]: s += "path %s: %s and %s, " % [p, [a.net.style[j], a.net.queue[j], a.net.extra[j]], [b.net.style[i], b.net.queue[i], b.net.extra[i]]]
+	if a.net.at.size() != b.net.at.size(): s += "%d and %d paths, " % [a.net.at.size(), b.net.at.size()]
+	if str(a.decor) != str(b.decor): s += "%d and %d scenery, " % [a.decor.size(), b.decor.size()]
+	if a.staff.map(func(q: Dictionary) -> int: return q.id) != b.staff.map(func(q: Dictionary) -> int: return q.id): s += "staff, "
+	return s + "fee %s and %s, name %s and %s" % [a.fee, b.fee, a.title, b.title]
+## After all that happened: is everything in the file? The park, the purse, and a track that is not finished.
+func _saved() -> void:
+	if not g.playing or g.co.visit or g.slot == "": return
+	var a := g.park.entrance()
+	var b := g.park.inside_gate()
+	if a < 0 or b < 0 or g.park.net.field(b).far[a] >= 1 << 20: printerr("ERROR: nobody can come into the park any more")
+	g.save(true)
+	var c := Company.new()
+	c.skew = g.co.skew
+	c.unpack(Save.read(g.slot))
+	if c.park().mark() != g.park.mark() or c.parks.keys() != g.co.parks.keys() or c.hammers != g.co.hammers or absf(c.cash - g.co.cash) > 0.01 or c.prints.size() != g.co.prints.size():
+		printerr("ERROR: the save is not the park: %s %s, %d and %d rides, $%d and $%d, %d and %d hammers. %s" % [c.here, g.co.here, c.park().rides.size(), g.park.rides.size(), roundi(c.cash), roundi(g.co.cash), c.hammers, g.co.hammers, _apart(c.park(), g.park)])
+	var t := g.tool as TrackTool
+	if t and t._mine and t.list.size() > t.stations:
+		if str(Save.info(g.slot).get("drafts", {}).get(t.key, {}).get("list", "")) != " ".join(t.list): printerr("ERROR: the track in hand is not saved")
+		_count("unfinished tracks saved")
+	_count("saves compared")
+
+func _on_top(p: Vector2) -> Array: # what of the menus lies there and takes a tap
+	return g.hud.find_children("*", "Control", true, false).filter(func(c: Control) -> bool: return c.is_visible_in_tree() and c.mouse_filter != Control.MOUSE_FILTER_IGNORE and Rect2(Vector2.ZERO, c.size).has_point(c.get_global_transform_with_canvas().affine_inverse() * p)).map(func(c: Control) -> String: return "%s %s" % [c.get_class(), c.get("text")])
+## After all that happened: does a tap still open something? A game that no longer listens says nothing about it.
+func _still_there() -> void:
+	if not g.playing: return
+	going = true
+	for i in 900: # another park may be in the making
+		if g.hud._busy == null: break
+		await process_frame
+	_saved()
+	g.drop_tool()
+	g.hud.close()
+	if g.riding: g.stop_riding()
+	if g.hud.hidden_: g.hud.hide_all(false)
+	var was := root.size
+	root.size = SIZES[R.randi() % 4]
+	for i in 6: await process_frame
+	g.hud.shut_modal() # news may come at any time
+	var b: BaseButton = null
+	for q: Button in g.hud.low.find_children("*", "Button", true, false): if _named(q, "Rides"): b = q
+	if b: _tap(b.get_global_transform_with_canvas() * (b.size * 0.5))
+	for i in 3: await process_frame
+	if g.playing and g.hud.page == null: printerr("ERROR: a tap on Rides does nothing any more: button %s, modal %s, tool %s, busy %s" % [b, g.hud.modal, g.tool, g.hud._busy])
+	else: _count("still listens")
+	g.hud.close()
+	for i in 2: await process_frame
+	var then_ := []
+	for i in 400: # and a ride or a guest in the middle of the screen? Once the view has come to rest: what is under a finger must not glide away before the tap
+		then_ = [g.view.focus, g.view.tile, g.view.cam.global_position]
+		await process_frame
+		if then_ == [g.view.focus, g.view.tile, g.view.cam.global_position]: break
+	for i in 30:
+		if g.hud.modal: # it takes a picture until a question is really gone
+			g.hud.shut_modal()
+			await process_frame
+		var p := Vector2(R.randf_range(0.3, 0.7), R.randf_range(0.35, 0.65)) * Vector2(root.size)
+		var q := g.world.pick(p)
+		if not (q.has("ride") or q.has("guest")): continue
+		_tap(p)
+		await process_frame
+		if g.playing and g.hud.page == null and q.has("guest") and not g.world.pick(p).has("guest"): _count("a guest walked on")
+		elif g.playing and g.hud.page == null and not _on_top(p).is_empty(): _count("a button lay on top")
+		elif g.playing and g.hud.page == null:
+			var how := "%s, fingers %s, down %s, riding %s, modal %s, tool %s, at %s of %s. There is now %s. It began at %s, moved %s, mouse %s, window %s, view %s, before %s" % [q, g._touch, g._down, g.riding, g.hud.modal, g.tool, p, root.size, g.world.pick(p), g._start, g._moved, g.mouse, g.view.win, [g.view.focus, g.view.tile, g.view.cam.global_position], then_]
+			_tap(p); await process_frame
+			printerr("ERROR: a tap in the park does nothing%s: %s" % [" any more" if g.hud.page == null else ", but the next one does", how])
+		else: _count("the park still listens")
+		break
+	root.size = was
+	going = false
+func _named(b: Button, word: String) -> bool: return b.is_visible_in_tree() and (b.text == word or b.find_children("*", "Label", true, false).any(func(l: Label) -> bool: return l.text == word))
+
 # ---- one deed
 func _deed() -> void:
 	if g.hud.page: _count(g.hud.page.title, pages)
@@ -169,6 +272,7 @@ func _button() -> void:
 	while q and not q is ScrollContainer: q = q.get_parent()
 	if q: (q as ScrollContainer).ensure_control_visible(b)
 	if _word(b) == "✕" and R.randf() < 0.8: return # stay a while
+	if g.hud.modal and g.hud.modal.is_ancestor_of(b) and R.randf() < 0.5: g.hud._asked -= 1000 # they have read the question
 	_count(_word(b), buttons)
 	_count("button")
 	_tap(b.get_global_transform_with_canvas() * (b.size * 0.5))
@@ -193,7 +297,11 @@ func _drag() -> void:
 	var to := p + Vector2(R.randf_range(-200, 200), R.randf_range(-200, 200))
 	_point(p)
 	_press(p, true)
-	for i in 6: _move(p.lerp(to, (i + 1) / 6.0), (to - p) / 6.0)
+	for i in 6:
+		_move(p.lerp(to, (i + 1) / 6.0), (to - p) / 6.0)
+		if i == 3 and R.randf() < 0.05:
+			_count("another app came")
+			g.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
 	_press(to, false)
 func _key() -> void:
 	_count("key")
@@ -219,6 +327,9 @@ func _touch(i: int, p: Vector2, on: bool) -> void:
 	e.index = i
 	e.position = p
 	e.pressed = on
+	if not on and not going and R.randf() < 0.04: # a swipe home, or a call
+		e.canceled = true
+		_count("broken off")
 	_send(e)
 func _slide(i: int, p: Vector2, by := Vector2.ZERO) -> void:
 	var e := InputEventScreenDrag.new()

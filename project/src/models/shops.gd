@@ -6,6 +6,7 @@ const CREAM := "#fff6e2"; const INK := "#3a3550"; const WOOD := "#9a6b45"; const
 static var _cache := {}
 static func make(id: String, cols: Array[Color], level := 1) -> Kit:
 	var key := id + str(cols) + str(level)
+	key += Kit.tag()
 	if _cache.has(key): return _cache[key]
 	var k := Kit.new(); _build(k, id, cols[0], cols[1])
 	if level >= 2: # a string of bulbs, then pennants, as it gets better

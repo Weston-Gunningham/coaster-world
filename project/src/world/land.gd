@@ -6,7 +6,8 @@ const N := 512            # tiles along each side
 const PLOT := 16          # tiles along each side of a plot, also one drawn chunk
 const PN := N / PLOT      # plots along each side
 const STEP := 0.5         # world units per level
-const SEA := 8            # level of natural water
+const SEA := 8            # level of the water in old, hilly land
+const GROUND := 10        # level of flat land
 const TOP := 60
 enum { GRASS, SAND, DIRT, ROCK, SNOW, LUSH, PAVE, TILE }
 # natural tile, held flat, or a ramp going up towards direction 0..3
@@ -16,6 +17,7 @@ const DY := [0, 1, 0, -1]
 
 var seed_no := 1
 var biome := "meadow"
+var recipe := FLAT_LAND
 var h := PackedByteArray()
 var kind := PackedByteArray()
 var water := PackedByteArray()   # level of the surface, 0 = dry
@@ -31,11 +33,12 @@ func owned(x: int, y: int) -> bool: return inside(x, y) and own[(y / PLOT) * PN 
 func height(x: int, y: int) -> int: return h[clampi(y, 0, N - 1) * N + clampi(x, 0, N - 1)]
 func wet(x: int, y: int) -> bool: return inside(x, y) and water[y * N + x] > h[y * N + x]
 
-func make(s: int, b: String) -> void:
+func make(s: int, b: String, r := FLAT_LAND) -> void:
 	seed_no = s
 	biome = b
-	if not known(s, b): Maker.new(s, b).step(1e9)
-	var q: Array = _kept[_name(s, b)]
+	recipe = r
+	if not known(s, b, r): Maker.new(s, b, r).step(1e9)
+	var q: Array = _kept[_name(s, b, r)]
 	h = q[0].duplicate()
 	kind = q[1].duplicate()
 	water = q[2].duplicate()
@@ -47,12 +50,14 @@ func make(s: int, b: String) -> void:
 	_base = { h = q[0], kind = q[1], water = q[2], tree = q[3] } # only ever read
 
 # ---- land that was made before
-const RECIPE := 1                 # a new number when make() starts to give other land
+# Recipes. A saved park holds only what differs from the land it began with, so a recipe that parks were made with never changes and never goes away.
+const HILLY := 1                  # hills, rivers and beaches, as all parks had them at first
+const FLAT_LAND := 2              # one level, no water. Whoever wants a lake or a hill builds it
 static var _kept := {}            # name -> [h, kind, water, tree]
-static func _name(s: int, b: String) -> String: return "%s_%d_%d" % [b, s, RECIPE]
+static func _name(s: int, b: String, r: int) -> String: return "%s_%d_%d" % [b, s, r]
 ## Is this land ready, here or on the disk? Then make() takes no time.
-static func known(s: int, b: String) -> bool:
-	var n := _name(s, b)
+static func known(s: int, b: String, r := FLAT_LAND) -> bool:
+	var n := _name(s, b, r)
 	if _kept.has(n): return true
 	for dir in ["res://art/", "user://land/"]:
 		if not FileAccess.file_exists(dir + n + ".land"): continue
@@ -82,6 +87,7 @@ static func store(n: String, dir := "user://land/") -> void:
 class Maker:
 	var s := 0
 	var b := ""
+	var recipe := 0
 	var h := PackedByteArray()
 	var kind := PackedByteArray()
 	var water := PackedByteArray()
@@ -91,35 +97,41 @@ class Maker:
 	var _y := 0
 	var _r := RandomNumberGenerator.new()
 	const ROWS := 12
-	func _init(seed_: int, biome_: String) -> void:
+	func _init(seed_: int, biome_: String, recipe_ := FLAT_LAND) -> void:
 		s = seed_
 		b = biome_
+		recipe = recipe_
 		for q: PackedByteArray in [h, kind, water, tree]: q.resize(N * N)
+		if recipe == FLAT_LAND: h.fill(GROUND)
 		_r.seed = s * 7 + 3
-	func part() -> float: return (_phase * 0.4 + [0.0, 2.0, 5.0, 6.6, 8.2][maxi(0, _phase - 4)] * 1.0 + (_y / float(N)) * 1.6) / 11.5
+	func part() -> float:
+		if recipe == FLAT_LAND: return minf(1.0, (minf(_phase, 5) + (_y / float(N)) * 4.0) / 9.0)
+		return (_phase * 0.4 + [0.0, 2.0, 5.0, 6.6, 8.2, 9.0][maxi(0, _phase - 4)] * 1.0 + (_y / float(N)) * 1.6) / 11.5
 	## Works for so many milliseconds. True when all is done.
 	func step(ms: float) -> bool:
 		var until := Time.get_ticks_usec() + int(ms * 1000.0)
-		while _phase < 9:
+		while _phase < 10:
 			match _phase:
 				0: _n.append(Land._noise(s, 0.0055, 4))
 				1: _n.append(Land._noise(s + 11, 0.019, 3))
-				2: _n.append(Land._noise(s + 23, 0.0045, 2))
+				2: _n.append(Land._noise(s + 23, 0.0045, 2) if recipe == HILLY else PackedByteArray())
 				3: _n.append(Land._noise(s + 37, 0.021, 3))
 				4: _n.append(Land._noise(s + 51, 0.09, 1))
 				5: _heights()
 				6: _ease(false)
 				7: _ease(true)
 				8: _cover()
-			if _phase < 5: _phase += 1
+				9: _spread()
+			if _phase < 5: _phase += 1 if recipe == HILLY or _phase < 4 else 5
 			else:
 				_y += ROWS
 				if _y >= N:
 					_y = 0
 					_phase += 1
 					if _phase == 6 and float(Biome.ALL[b].mesa) > 0.0: _phase = 8
-			if _phase == 9:
-				var n := Land._name(s, b)
+					elif _phase == 9: _phase = 10
+			if _phase == 10:
+				var n := Land._name(s, b, recipe)
 				Land._keep(n, [h, kind, water, tree])
 				Land.store(n)
 			elif Time.get_ticks_usec() > until: return false
@@ -203,6 +215,37 @@ class Maker:
 					if _r.randf() < t and k != ROCK: tree[i] = 1 + int(species[mini(int(_r.randf() * species.size()), species.size() - 1)])
 				i += 1
 
+	## Flat land: the noise that once made the hills now says which soil lies where, and in the woods it grows as before.
+	func _spread() -> void:
+		var B: Dictionary = Biome.ALL[b]
+		var woods: float = B.woods
+		var scatter: float = B.scatter
+		var species: Array = B.trees
+		var base_kind: int = B.ground
+		var soils: Array = B.soils
+		var wood := _n[3]
+		var spot := _n[4]
+		var i := _y * N
+		var mid_x := N / 2
+		for y in range(_y, mini(N, _y + ROWS)):
+			for x in N:
+				var dx := x - mid_x
+				var dy := y - mid_x
+				var far := sqrt(dx * dx + dy * dy)
+				var k := base_kind
+				for q: Array in soils: # [which noise, from, to, how ragged its edge is, soil]
+					var v := _n[q[0]][i] + int((spot[i] - 128) * float(q[3]))
+					if v >= int(q[1]) and v < int(q[2]):
+						k = q[4]
+						break
+				kind[i] = k
+				if far > 13.0 and k != ROCK:
+					var t: float = (wood[i] / 255.0 - 0.5) * 2.0 * woods + scatter
+					if far < 34.0: t *= 0.35
+					if k == SAND and base_kind != SAND: t *= 0.4
+					if _r.randf() < t: tree[i] = 1 + int(species[mini(int(_r.randf() * species.size()), species.size() - 1)])
+				i += 1
+
 static func _noise(s: int, f: float, oct: int) -> PackedByteArray:
 	var q := FastNoiseLite.new(); q.seed = s; q.frequency = f; q.fractal_octaves = oct; q.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	return q.get_image(N, N, false, false, false).get_data()
@@ -222,6 +265,8 @@ func corners(x: int, y: int) -> Vector4i:
 	var w0 := h[yy + x0] == up; var e0 := h[yy + x1] == up; var n0 := h[y0 + x] == up; var s0 := h[y1 + x] == up
 	return Vector4i(up if w0 or n0 or h[y0 + x0] == up else a, up if e0 or n0 or h[y0 + x1] == up else a, up if e0 or s0 or h[y1 + x1] == up else a, up if w0 or s0 or h[y1 + x0] == up else a)
 
+## The soil a tile had when the land was made.
+func born_as(i: int) -> int: return _base.kind[i]
 func is_flat(x: int, y: int) -> bool: var q := corners(x, y); return q.x == q.y and q.y == q.z and q.z == q.w
 
 ## Ground height in world units at any point.
@@ -231,16 +276,18 @@ func ground(px: float, pz: float) -> float:
 
 ## What changed since the land was made, squeezed small.
 func pack() -> Dictionary:
-	var o := { seed = seed_no, biome = biome, own = own.duplicate(), gate = [gate.x, gate.y] }
+	var o := { seed = seed_no, biome = biome, recipe = recipe, own = own.duplicate(), gate = [gate.x, gate.y] }
 	for k in ["h", "kind", "water", "tree"]:
 		var now: PackedByteArray = get(k); var was: PackedByteArray = _base[k]; var at := PackedInt32Array(); var val := PackedByteArray()
 		if now != was:
-			for i in N * N: if now[i] != was[i]: at.append(i); val.append(now[i])
+			for a in range(0, N * N, N): # most rows are as they were made, and the engine compares a whole row at once
+				if now.slice(a, a + N) == was.slice(a, a + N): continue
+				for i in range(a, a + N): if now[i] != was[i]: at.append(i); val.append(now[i])
 		o[k] = [at, val]
 	return o
 
 func unpack(o: Dictionary) -> void:
-	make(int(o.seed), String(o.biome)); own = o.own.duplicate(); gate = Vector2i(o.gate[0], o.gate[1])
+	make(int(o.seed), String(o.biome), int(o.get("recipe", HILLY))); own = o.own.duplicate(); gate = Vector2i(o.gate[0], o.gate[1])
 	for k in ["h", "kind", "water", "tree"]:
 		var now: PackedByteArray = get(k); var at: PackedInt32Array = o[k][0]; var val: PackedByteArray = o[k][1]
 		for i in at.size(): if at[i] >= 0 and at[i] < N * N: now[at[i]] = val[i]

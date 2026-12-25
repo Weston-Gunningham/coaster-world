@@ -14,11 +14,15 @@ func hover(_p: Vector2) -> void: pass
 func press(_p: Vector2) -> void: pass
 func drag(_p: Vector2) -> void: pass
 func release(_p: Vector2, _tapped: bool) -> void: pass
+func let_go(p: Vector2) -> void: release(p, false)  # the touch was not meant for the tool: the phone broke it off, or a second finger came at once to zoom
 func turn() -> void: pass
 func back() -> bool: return false          # Esc: true when only a part was undone
 func tick(_dt: float) -> void: pass
 func keyed(_e: InputEventKey) -> bool: return false          # true when the tool used the key
 func bar() -> Control: return Control.new()
+
+## Paint for something that is only planned.
+static func plan_paint() -> ShaderMaterial: var m := ShaderMaterial.new(); m.shader = Paints.of("ghost"); m.render_priority = WorldView.PLAN; return m
 
 func tile_at(p: Vector2) -> Vector2i:
 	var q := g.world.ground_at(p)
@@ -29,8 +33,7 @@ func middle_tile() -> Vector2i: return tile_at(g.view.win * 0.5 - Vector2(g.hud.
 func find_room(key: String, words: PackedStringArray, flip: bool) -> Dictionary:
 	var m := middle_tile()
 	if m.x < 0: m = Vector2i(int(g.view.focus.x), int(g.view.focus.z))
-	var f := Planner.fit_track(g.park, key, words, m, flip, 9)
-	return Planner.fit_track(g.park, key, words, m, flip, 40) if f.is_empty() and g.phone else f
+	return Planner.fit_track(g.park, key, words, m, flip, 40 if g.phone else 9)
 
 ## Moves the view, and steps back when it must, so that a whole track can be seen above the bar. At the very least its station.
 func show_whole(station: Vector3, pos: PackedVector3Array) -> void:
@@ -67,6 +70,11 @@ var _far := -1
 func step_up() -> void: # as close as before, unless the player has changed it since
 	if _near >= 0 and g.view.zoom == _far: g.view.zoom = _near
 	_near = -1
+## The tool is put down and the view as close as before: the new building site may lie beside the picture now. Then we go there.
+func see(r: Ride) -> void:
+	var v := g.view
+	var p: Vector2 = v.win * 0.5 + (v.to_screen(r.middle()) - v.win * 0.5) * (View.ZOOMS[v.zoom] / v.tile)
+	if not Rect2(v.win * 0.2, v.win * Vector2(0.6, 0.45)).has_point(p): g.go_to(r.middle())
 
 ## The usual bar: a picture and words on the left, buttons on the right.
 func frame_bar(kids: Array, buttons: Array) -> Control:

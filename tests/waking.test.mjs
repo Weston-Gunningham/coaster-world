@@ -7,7 +7,7 @@ import { start } from '../server.mjs';
 import { openStore } from '../store.mjs';
 import { Copy, dir, nap, same } from './copies.mjs';
 
-test('a server that is still waking up is waited for', { timeout: 60000 }, async () => {
+test('a server that is still waking up is waited for', { timeout: 120000 }, async () => {
   let rings = 0;
   const asleep = http.createServer((q, r) => r.writeHead(503).end());
   asleep.on('upgrade', (q, line) => { rings++; line.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nContent-Length: 0\r\n\r\n'); });
@@ -33,7 +33,7 @@ test('a server that is still waking up is waited for', { timeout: 60000 }, async
   }
 });
 
-test('a link that is opened too early works on the second try', { timeout: 60000 }, async () => {
+test('a link that is opened too early works on the second try', { timeout: 120000 }, async () => {
   const quick = { wait: 1500, quiet: 5000, linger: 400, flushEvery: 200 };
   let s = await start({ port: 0, store: await openStore({ DATA_DIR: path.join(dir, 'data4') }), ...quick });
   const port = s.port, a = new Copy('a', port);

@@ -1,7 +1,8 @@
 class_name PathNet
 extends RefCounted
 ## Every piece of path and how they join. A cell is x, y and a level; a sloping cell goes up one level towards its ramp direction.
-## Queue lines only join end to end. A field answers "which way next?" for one goal from everywhere at once.
+## A queue line is laid as a whole, from the door of its ride to a path (Park.do_queue), and joins nothing else: no other line, and no path but the one at its end.
+## A field answers "which way next?" for one goal from everywhere at once.
 
 const BENCH := 1; const BIN := 2; const LAMP := 4; const PLANTER := 8; const SPEAKER := 16; const SMASHED := 32
 const STYLES := ["brick", "slab", "plank", "mint", "slate", "candy"]
@@ -21,6 +22,7 @@ var free := PackedInt32Array()
 var version := 0
 var fields := {}
 var columns := {}                         # Vector2i -> levels that have a path
+var doors := {}                           # Vector2i -> levels where a ride lets people in. The park keeps this up to date
 
 func size() -> int: return cell.size()
 func has(p: Vector3i) -> bool: return at.has(p)
@@ -32,7 +34,7 @@ func find(x: int, y: int, level: int, slack := 0) -> int:
 		if at.has(Vector3i(x, y, level - d)): return at[Vector3i(x, y, level - d)]
 	return -1
 
-func put(p: Vector3i, s: int, q: bool, r := 255, prev := -1) -> int:
+func put(p: Vector3i, s: int, q: bool, r := 255, prev := -1, alone := false) -> int: # alone: it joins nothing by itself
 	var i: int
 	if at.has(p): i = at[p]; _cut(i)
 	elif free.is_empty():
@@ -43,7 +45,8 @@ func put(p: Vector3i, s: int, q: bool, r := 255, prev := -1) -> int:
 	var col := Vector2i(p.x, p.y)
 	if not columns.has(col): columns[col] = [p.z]
 	elif not columns[col].has(p.z): columns[col].append(p.z)
-	join(i, prev); touch(); return i
+	if not alone: join(i, prev)
+	touch(); return i
 
 func drop(p: Vector3i) -> void:
 	if not at.has(p): return
@@ -59,10 +62,14 @@ func _cut(i: int) -> void:
 		var o := link[i * 4 + d]
 		if o >= 0: link[o * 4 + (d + 2) % 4] = -1; link[i * 4 + d] = -1
 
-func edge(i: int, d: int) -> int: # height of the side facing d, or -99 when a slope blocks it
-	var r := ramp[i]
-	if r > 3 or r == (d + 2) % 4: return cell[i].z
-	return cell[i].z + 1 if r == d else -99
+func edge(i: int, d: int) -> int: return rim(cell[i], ramp[i], d)
+static func rim(p: Vector3i, r: int, d: int) -> int: # height of the side facing d, or -99 when a slope blocks it
+	if r > 3 or r == (d + 2) % 4: return p.z
+	return p.z + 1 if r == d else -99
+static func meets(a: Vector3i, ra: int, b: Vector3i, rb: int) -> bool: # could one walk from a to b?
+	for d in 4:
+		if a.x + Land.DX[d] == b.x and a.y + Land.DY[d] == b.y: var e := rim(a, ra, d); return e != -99 and rim(b, rb, (d + 2) % 4) == e
+	return false
 
 func beside(i: int, d: int) -> int:
 	var e := edge(i, d)
@@ -75,7 +82,36 @@ func beside(i: int, d: int) -> int:
 
 func links(i: int) -> int: return int(link[i * 4] >= 0) + int(link[i * 4 + 1] >= 0) + int(link[i * 4 + 2] >= 0) + int(link[i * 4 + 3] >= 0)
 
-## Joins a new cell to its neighbours. A queue line joins the piece before it first, then one more.
+## Joins two neighbours. False when a slope or a gap lies between them.
+func tie(a: int, b: int) -> bool:
+	for d in 4:
+		if beside(a, d) == b: link[a * 4 + d] = b; link[b * 4 + (d + 2) % 4] = a; return true
+	return false
+func part(a: int, b: int) -> void:
+	for d in 4: if link[a * 4 + d] == b: link[a * 4 + d] = -1; link[b * 4 + (d + 2) % 4] = -1
+func mask(i: int) -> int: return int(link[i * 4] >= 0) | (int(link[i * 4 + 1] >= 0) << 1) | (int(link[i * 4 + 2] >= 0) << 2) | (int(link[i * 4 + 3] >= 0) << 3)
+func is_door(i: int) -> bool:
+	var c := cell[i]
+	for l in doors.get(Vector2i(c.x, c.y), []): if absi(l - c.z) <= 1: return true
+	return false
+## All pieces of the queue line that this one belongs to, in no order.
+func line_with(i: int) -> PackedInt32Array:
+	var o := PackedInt32Array([i]); var k := 0
+	while k < o.size():
+		for d in 4: var n := link[o[k] * 4 + d]; if n >= 0 and queue[n] == 1 and not o.has(n): o.append(n)
+		k += 1
+	return o
+func joined(i: int) -> bool: # does this queue line reach a path?
+	for k in line_with(i): if _touches_plain(k): return true
+	return false
+## Joins the end of a queue line to a path beside it, straight on if there is one there. d: the way the line was going.
+func let_out(i: int, d: int) -> bool:
+	for t: int in [0, 1, 3, 2]:
+		var o := beside(i, (d + t) % 4)
+		if o >= 0 and queue[o] == 0: link[i * 4 + (d + t) % 4] = o; link[o * 4 + (d + t + 2) % 4] = i; return true
+	return false
+
+## Joins a new cell to its neighbours. A path joins a queue line only at its open end. (Older versions laid queue pieces one by one: such a piece joins the one before it first, then one more.)
 func join(i: int, prev := -1) -> void:
 	var order := [0, 1, 2, 3]
 	if queue[i] == 1:
@@ -87,6 +123,7 @@ func join(i: int, prev := -1) -> void:
 		if queue[i] == 1 and links(i) >= 2: break
 		if queue[o] == 1 and (links(o) >= 2 or (queue[i] == 0 and _touches_plain(o))): continue
 		if queue[i] == 1 and queue[o] == 0 and _touches_plain(i): continue
+		if queue[i] == 0 and queue[o] == 1 and ((links(o) > 0 and is_door(o)) or joined(o)): continue
 		link[i * 4 + d] = o; link[o * 4 + (d + 2) % 4] = i
 func _touches_plain(i: int) -> bool:
 	for d in 4: var o := link[i * 4 + d]; if o >= 0 and queue[o] == 0: return true
@@ -119,7 +156,7 @@ func line_from(door: int) -> PackedInt32Array:
 
 func pack() -> Array:
 	var o := []
-	for p in at: var i: int = at[p]; o.append_array([p.x, p.y, p.z, style[i] | (queue[i] << 6), ramp[i], extra[i] | (side[i] << 6), litter[i], int(link[i * 4] >= 0) | (int(link[i * 4 + 1] >= 0) << 1) | (int(link[i * 4 + 2] >= 0) << 2) | (int(link[i * 4 + 3] >= 0) << 3)])
+	for p in at: var i: int = at[p]; o.append_array([p.x, p.y, p.z, style[i] | (queue[i] << 6), ramp[i], extra[i] | (side[i] << 6), litter[i], mask(i)])
 	return o
 func unpack(a: Array) -> void:
 	at.clear(); fields.clear(); cell.clear(); columns.clear(); free.clear(); for q in [link, style, queue, ramp, extra, side, litter, puddle, full, nice]: q.clear()

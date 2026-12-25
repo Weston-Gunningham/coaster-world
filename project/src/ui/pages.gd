@@ -68,6 +68,7 @@ class Shelf extends Page:
 			keys = flat + keys if kind == "rides" else keys + flat
 		var open_ := keys.filter(func(k: String) -> bool: return g.co.known(k))
 		var shut := keys.filter(func(k: String) -> bool: return not g.co.known(k))
+		if kind == "water": add(Earth.door(g, "lake"))
 		if kind in ["coasters", "water"]: say("Pick a kind of track, then draw your own or start from a finished design.")
 		for k in open_: add(_card(k))
 		if not shut.is_empty(): add(UI.head("Not invented yet"))
@@ -91,7 +92,7 @@ class Shelf extends Page:
 				v.add_child(m)
 			v.get_child(1).add_child(UI.spring())
 			v.get_child(1).add_child(UI.text("%dx%d" % [d.w, d.d], "text", UI.SOFT))
-			return Pages.card(k, v, g.take_tool.bind(func() -> Tool: return PlaceTool.new(k)), 60)
+			return Pages.card(k, v, g.take_tool.bind(func() -> Tool: return PlaceTool.new(k)), 66)
 		v.add_child(UI.text(d.say, "text", UI.SOFT, true))
 		return Pages.card(k, v, g.take_tool.bind(func() -> Tool: return PlaceTool.new(k)), 60)
 	func _locked(k: String) -> Button:
@@ -126,7 +127,12 @@ class TrackKind extends Page:
 		if d.has("boost"): tags.append("launches")
 		for t in tags: f.add_child(UI.inside("chip_light", UI.text(t, "text"), 5, 2, 5, 2))
 		add(f)
-		add(UI.wide(UI.button("Design your own", "green", g.take_tool.bind(func() -> Tool: return TrackTool.new(key)), "i_pen", "big" if room > 230 else "bold")))
+		var begun: Dictionary = g.drafts.get(key, {})
+		var fresh := g.take_tool.bind(func() -> Tool: return TrackTool.new(key))
+		if begun.is_empty(): add(UI.wide(UI.button("Design your own", "green", fresh, "i_pen", "big" if room > 230 else "bold")))
+		else:
+			add(UI.wide(UI.button("Go on with your track", "green", g.draw_on.bind(key), "i_pen", "big" if room > 230 else "bold")))
+			add(UI.wide(UI.button("Start a new one", "paper", func() -> void: g.hud.sure("Start a new track?", "Your track with %d pieces is not built yet. It is gone as soon as you lay the first piece of a new one." % int(begun.n), "Start new", fresh), "", "text")))
 		var mine := g.co.prints.filter(func(p: Dictionary) -> bool: return p.key == key)
 		if not mine.is_empty(): add(UI.head("Your blueprints"))
 		for p in mine: add(_design(p, true))
@@ -152,7 +158,9 @@ class TrackKind extends Page:
 		if not own: return b
 		var h := UI.row(2)
 		var w := UI.col(2)
-		w.add_child(UI.button("", "paper", g.take_tool.bind(func() -> Tool: return TrackTool.new(key, p)), "i_pen"))
+		var change := g.take_tool.bind(func() -> Tool: return TrackTool.new(key, p))
+		var begun: Dictionary = g.drafts.get(key, {})
+		w.add_child(UI.button("", "paper", change if begun.is_empty() else func() -> void: g.hud.sure("Change %s?" % p.name, "You also have a track with %d pieces that is not built yet. It is gone as soon as you change this one." % int(begun.n), "Change this", change), "i_pen"))
 		w.add_child(UI.button("", "paper", func() -> void: g.hud.sure("Throw away %s?" % p.name, "The blueprint will be gone.", "Throw away", func() -> void:
 			g.act({ a = "co", do = "unprint", i = g.co.prints.find(p) })
 			rebuild()), "i_bin"))
@@ -269,9 +277,9 @@ class RideInfo extends Page:
 			UI.put(w, [UI.icon("i_wrench"), UI.text("Broken down. A mechanic will fix it, or call the van.", "text", UI.RED, true)])
 			add(w)
 			add(UI.wide(UI.button("Call the repair van: %s" % UiText.money(g.park.van(r)), "coral", func() -> void: if g.act({ a = "van", id = r.id }): rebuild())))
-		if r.gate < 0 and r.built:
+		if r.built and not _reached():
 			var w := UI.row(4)
-			UI.put(w, [UI.icon("i_warn"), UI.text("No path reaches the way in.", "text", UI.RED, true)])
+			UI.put(w, [UI.icon("i_warn"), UI.text("No path reaches the way in." if g.park.line_of(r).is_empty() else "Its queue line does not reach a path.", "text", UI.RED, true)])
 			add(w)
 			add(UI.wide(UI.button("Connect it for me", "gold", func() -> void:
 				var no := g.link_paths(r)
@@ -284,6 +292,10 @@ class RideInfo extends Page:
 			0: _main()
 			1: _numbers()
 			2: _colours()
+	func _reached() -> bool: # can anybody walk to it?
+		var net := g.park.net
+		var i := net.find(r.door.x, r.door.y, r.door.z, 1)
+		return i >= 0 and (net.queue[i] == 0 or net.joined(i))
 	func _state() -> String:
 		if r.job != "": return "Being built"
 		if r.broken: return "Broken down"
@@ -326,7 +338,7 @@ class RideInfo extends Page:
 			return
 		for q in [["Fun", r.fun(), "green"], ["Thrill", r.thrill, "coral"], ["Queasy", r.queasy, "plum"]]: add(UI.Meter.new(q[0], q[1], q[2], 10.0, "%.1f" % q[1]))
 		fact("Queue", func() -> String: return "%d of %d, %s wait" % [r.queue.size(), r.cap, UiText.time(r.wait())])
-		if r.cap < 12: say("A longer queue line lets more guests wait. Draw it with the path tool.")
+		_line()
 		if r.sort == "track":
 			var most := g.park.max_trains(r)
 			if most > 1: add(UI.pair("Trains", stepper(func() -> String: return "%d of %d" % [r.trains, most], func() -> void: g.act({ a = "trains", id = r.id, v = r.trains - 1 }), func() -> void: g.act({ a = "trains", id = r.id, v = r.trains + 1 }))))
@@ -338,8 +350,27 @@ class RideInfo extends Page:
 			return
 		var b := UI.wide(UI.button("Upgrade to level %d: %s, %s" % [r.level + 1, UiText.money(r.up_cost()), UiText.time(r.up_time())] if not g.co.free else "Upgrade to level %d" % (r.level + 1), "teal", func() -> void: if g.act({ a = "upgrade", id = r.id }): rebuild(), "i_up", "text"))
 		add(b)
+	func _line() -> void: # the queue line, and what would be better
+		if not _reached(): return
+		var l := g.park.line_of(r)
+		var good := Approach.crowd(r)
+		if l.is_empty():
+			var tight := Approach.plan(g.park, r).tight
+			say("No queue line: the way in lies right on a path." if tight else "No queue line yet. Guests stand about at the door.")
+			var b := UI.button("Step back and make one" if tight and r.sort == "ride" else "Make a queue line", "teal", func() -> void:
+				var no := g.give_line(r)
+				if no != "": g.no(no)
+				elif g.sound: g.sound.play("path")
+				rebuild(), "t_pathy")
+			add(UI.wide(b))
+			return
+		say("Too short: a full load is %d." % r.seats() if r.cap < mini(r.seats(), good) * 0.8 else ("Longer than it needs to be. Many will not like the wait." if r.cap > good * 1.8 + 6 else "The right length for this ride."))
+		add(UI.wide(UI.button("Change the queue line", "paper", g.take_tool.bind(func() -> Tool: return QueueTool.new(r)), "t_pathy", "text")))
 	func _away() -> void:
-		add(UI.wide(UI.button("Remove", "paper", ClearTool.remove.bind(g, r), "i_bin", "text")))
+		var h := UI.row(3)
+		if r.sort != "track": h.add_child(UI.wide(UI.button("Move it", "paper", g.take_tool.bind(func() -> Tool: return PlaceTool.new(r.key, {}, r)), "", "text")))
+		h.add_child(UI.wide(UI.button("Remove", "paper", ClearTool.remove.bind(g, r), "i_bin", "text")))
+		add(h)
 	func _numbers() -> void:
 		fact("Guests today", func() -> String: return str(r.today))
 		fact("Guests ever", func() -> String: return str(r.riders))
@@ -380,6 +411,7 @@ class GuestInfo extends Page:
 	func make() -> void:
 		var h := UI.row(8)
 		var v := UI.col(2)
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		v.add_child(live_text(UI.text("", "bold", UI.INK, true), _doing))
 		if p.kind == "": v.add_child(live_text(UI.text("", "text", UI.SOFT), func() -> String: return "%s left, spent %s" % [UiText.money(p.cash), UiText.money(p.spent)]))
 		else: v.add_child(UI.text(Catalog.STAFF[p.kind].say, "text", UI.SOFT, true))
@@ -392,6 +424,10 @@ class GuestInfo extends Page:
 			rebuild(), "i_eye", "text")])
 		if p.kind != "": b.add_child(UI.button("Let go", "paper", _fire, "", "text"))
 		add(b)
+		if p.kind == "sweeper":
+			fact("Looks after", func() -> String: return "%d m of path" % g.park.crowd.brooms.metres(p))
+			say("The coloured paths are theirs. When it is clean there, they help next door.")
+			live(show_pieces.bind(p))
 		if p.kind != "": return
 		add(UI.head("Thinking"))
 		var box := UI.col(2)
@@ -420,10 +456,13 @@ class GuestInfo extends Page:
 			return
 	func _doing() -> String:
 		if p.mode == Guest.RIDE: return "On %s" % (p.ride.title if p.ride else "a ride")
+		if p.kind == "sweeper": return "Sweeper. %s." % g.park.crowd.brooms.doing(p)
 		if p.kind != "": return Catalog.STAFF[p.kind].name
 		if p.mode == Guest.LINE: return "Waiting for %s" % (p.ride.title if p.ride else "a ride")
 		return "Heading for %s" % p.ride.title if p.ride else "Looking around"
-	func gone() -> void: g.following = null
+	func gone() -> void:
+		g.following = null
+		hide_pieces()
 
 class Folk extends Page:
 	func _init() -> void:
@@ -456,6 +495,7 @@ class ParkInfo extends Page:
 		super()
 		title = "Park"
 	func make() -> void:
+		hide_pieces()
 		tabs(["Park", "Staff", "Adverts", "Company"], tab, func(i: int) -> void:
 			if i == 3:
 				g.hud.open(func() -> Page: return Office.CompanyPage.new(), false)
@@ -480,9 +520,37 @@ class ParkInfo extends Page:
 		fact("Park value", func() -> String: return UiText.money(g.park.value()))
 		add(UI.pair("Gate ticket", stepper(func() -> String: return UiText.price(g.park.fee), func() -> void: g.act({ a = "fee", v = g.park.fee - 1.0 }), func() -> void: g.act({ a = "fee", v = g.park.fee + 1.0 }))))
 		say("Free entry brings more people. A dear gate means they will pay less for each ride.")
+		_bare()
+		_hilly()
 		add(UI.head("What makes your rating"))
 		for q in _why(): add(UI.Meter.new(q[0], q[1], "green" if q[1] > 0.6 else ("gold" if q[1] > 0.3 else "coral"), 1.0))
 		say(_tip(), UI.INK)
+	func _bare() -> void: # rides without a queue line
+		var l := g.park.rides.values().filter(func(r: Ride) -> bool: return r.sort != "shop" and r.built and r.job == "" and g.park.line_of(r).is_empty())
+		if l.is_empty(): return
+		var v := UI.col(3)
+		v.add_child(UI.text("%s no queue line. Guests stand about at the door and go away again when it is full." % ("%d rides have" % l.size() if l.size() > 1 else "%s has" % (l[0] as Ride).title), "text", UI.INK, true))
+		var about := 0.0
+		for r: Ride in l: about += Approach.pieces(Approach.crowd(r)) * float(Catalog.QUEUE.cost)
+		v.add_child(UI.wide(UI.button("Make queue lines", "teal", func() -> void:
+			g.hud.sure("Make queue lines?", "Rides that stand right on a path step back a little. %s" % ("It is free." if g.co.free else "It costs about %s." % UiText.money(about)), "Make them", func() -> void:
+				var made := 0
+				var left := ""
+				for r: Ride in l:
+					if not g.park.rides.has(r.id): continue
+					var no := g.give_line(r)
+					if no == "": made += 1
+					else: left = no if l.size() == 1 else r.title
+				if made > 0 and g.sound: g.sound.play("path")
+				g.hud.toast(("%s made." % UiText.plural(made, "queue line") if made > 0 else "") + ("" if left == "" else (" " + left if l.size() == 1 else " No room at %s." % left)), "t_pathy")
+				if is_inside_tree(): rebuild()), "t_pathy")))
+		add(UI.inside("card", v, 6, 5, 6, 6))
+	func _hilly() -> void: # a park from before there was flat land
+		if g.park.land.recipe == Land.FLAT_LAND or g.co.visit: return
+		var v := UI.col(3)
+		v.add_child(UI.text("Hills and rivers in the way? Your crews can make all of this land flat and dry, for free. Everything you built stays, and so does a copy of the park as it is now.", "text", UI.INK, true))
+		v.add_child(UI.wide(UI.button("Make it flat", "teal", g.flatten, "t_level")))
+		add(UI.inside("card", v, 6, 5, 6, 6))
 	func _why() -> Array:
 		var p := g.park
 		var kinds := {}
@@ -500,7 +568,10 @@ class ParkInfo extends Page:
 		var low: Array = l[0]
 		for q in l: if q[1] < low[1]: low = q
 		return { "Happy": "Tip: read what guests are saying, and fix what they moan about.", "Variety": "Tip: build kinds of rides you do not have yet.", "Best ride": "Tip: a big coaster would put you on the map.", "Tidy": "Tip: hire sweepers and put bins near food.", "Stalls": "Tip: hungry guests go home. Open more stalls.", "Scenery": "Tip: trees and flowers beside paths make guests happy." }[low[0]]
+	static var pieces := false # who sweeps where, in colours
+	func gone() -> void: hide_pieces()
 	func _staff() -> void:
+		if pieces and not g.park.crowd.brooms.who.is_empty(): live(show_pieces)
 		for k in Catalog.STAFF:
 			var d: Dictionary = Catalog.STAFF[k]
 			var n := g.park.staff.filter(func(s: Dictionary) -> bool: return s.kind == k).size()
@@ -510,6 +581,11 @@ class ParkInfo extends Page:
 			v.add_child(h)
 			v.add_child(UI.text(d.say, "text", UI.SOFT, true))
 			if not g.co.free: v.add_child(UI.text("%s to hire, %s a minute" % [UiText.money(d.hire), UiText.money(d.wage)], "text", UI.SOFT))
+			if k == "sweeper" and n > 0:
+				v.add_child(live_text(UI.text("", "text", UI.SOFT, true), g.park.crowd.brooms.advice))
+				v.add_child(UI.button("Hide who sweeps where" if pieces else "Show who sweeps where", "gold" if pieces else "paper", func() -> void:
+					pieces = not pieces
+					rebuild(), "i_eye", "text"))
 			var w := UI.row(6)
 			v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			var look := Guest.dress(RandomNumberGenerator.new(), k)

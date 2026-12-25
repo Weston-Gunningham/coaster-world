@@ -13,7 +13,7 @@ func _init() -> void:
 	f.store_buffer(b)
 	f.close()
 	print("title park: ", b.size(), " bytes, ", p.crowd.count, " guests, made in ", Time.get_ticks_msec() - t, " ms")
-	Land.store(Land._name(7, "meadow"), "res://art/") # so that the very first screen comes up at once
+	Land.store(Land._name(7, "meadow", Land.FLAT_LAND), "res://art/") # so that the very first screen comes up at once
 	t = Time.get_ticks_msec()
 	var c2 := Company.new()
 	c2.unpack(Save.from_bytes(b))

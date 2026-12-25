@@ -14,21 +14,27 @@ var site: MeshInstance3D = null
 var rising: ShaderMaterial = null
 var tall := 4.0
 var _paint := ""
-var _posed := -1.0
-var guests: Array = []          # who sits where right now
+var guests := PackedInt64Array() # what those who sit in it look like, seat by seat
+var wanted := 0                 # how many seats, from the first, Flat.pose has to find a place for
+var _worn := PackedInt64Array() # what each seat shows: 0 nobody, otherwise who it is and what the arms do
+var _clock := -INF              # when everything was last put in its place
+var inside: Haunt = null        # what there is behind the walls, for those who ride along
+var _coming: Haunt = null       # the same before it is ready
 var _box := AABB()
-var seats_at := {}              # where each seat is now, for the ride camera
-var fake := false               # a model for the gallery or a build ghost: fill every seat with somebody
+var seats_at := {}              # where each seat is now. Only kept while the ride camera looks from here
+var _watched := 0               # for how many more frames that is
+var fake := false               # a model for the gallery, a trial run or a plan: it runs by itself, with somebody in every seat when there is paint for people
 var land: Land = null           # what it stands on; boats look here for their lake
 
 func setup(ride: Ride, m: Dictionary) -> RideView:
-	r = ride; mats = m; add_child(base); base.material_override = mats.solid; dress(); return self
+	r = ride; mats = m; add_child(base); dress(); return self
 
 func dress() -> void:
-	_paint = _key(); _posed = -1.0
+	_paint = _key(); _clock = -INF; _worn.clear()
 	for c in get_children():
 		if c != base: c.queue_free(); remove_child(c)
-	parts.clear(); riders = null; cars = null; site = null; rising = null
+	parts.clear(); riders = null; cars = null; site = null; rising = null; inside = null; _forget(); sharp = false; _plain.clear()
+	base.material_override = mats.solid # not the paint of the building site any more: that presses flat what the crew had not reached yet
 	position = r.middle(); basis = r.facing()
 	if r.sort == "shop":
 		base.mesh = Shops.make(r.key, r.cols, r.level if r.built else 1).mesh(); tall = 1.3
@@ -43,50 +49,83 @@ func dress() -> void:
 		if not tint.is_empty() and not parts.is_empty(): # the last kind of part comes in different colours
 			for j in parts[-1].instance_count: parts[-1].set_instance_color(j, Color(str(tint[j % tint.size()])))
 		if r.def.has("lake"): _ring.clear()
-		if o.seats > 0:
-			riders = _many(Doll.mesh(), o.seats, mats.rider, false, true)
-			for i in o.seats: riders.set_instance_transform(i, AWAY)
+		if o.seats > 0 and mats.has("rider"):
+			riders = _many(Doll.mesh(), o.seats, mats.rider, false, true); _worn.resize(o.seats); _worn.fill(0)
+			riders.visible_instance_count = 0
 	if r.job != "": _scaffold()
 
 func _many(mesh: Mesh, n: int, mat: Material, coloured := false, custom := false) -> MultiMesh:
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = coloured or custom; mm.use_custom_data = custom; mm.mesh = mesh; mm.instance_count = n
 	if custom: # this renderer reads black for a copy without a colour of its own
 		for i in n: mm.set_instance_color(i, Color.WHITE)
-	var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = mat; mi.custom_aabb = AABB(Vector3(-6, -2, -6), Vector3(12, 24, 12)); add_child(mi); return mm
+	for i in n: mm.set_instance_transform(i, AWAY) # a copy that nobody puts anywhere must not show: new memory holds anything
+	var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = mat; mm.custom_aabb = AABB(Vector3(-6, -6, -6), Vector3(12, 28, 12)); mi.custom_aabb = mm.custom_aabb; add_child(mi); _last = mi; return mm # a fixed box, or the engine measures every copy again in every frame
+var _last: MultiMeshInstance3D = null # made last: the riders, if there are any
 
-func _key() -> String: return "%s %s %d %s" % [r.key, str(r.cols), r.level if r.sort == "shop" else 1, r.job]
-## Colours, level or building work changed.
-func refresh() -> void: if _key() != _paint: dress()
+func _key() -> String: return "%s %s %d %s" % [r.key, str(r.cols), r.level if r.sort == "shop" else r.trains, r.job]
+## Something about it changed: colours, level, trains, building work, or who may ride.
+func refresh() -> void:
+	_clock = -INF
+	if cars: cars.again()
+	if _key() != _paint: dress()
 
 # ---- what Flat.pose talks to
-func put(part: int, i: int, t: Transform3D) -> void: parts[part].set_instance_transform(i, t)
+var _lead := Transform3D()           # where the first part is
+func put(part: int, i: int, t: Transform3D) -> void:
+	parts[part].set_instance_transform(i, t)
+	if part == 0 and i == 0: _lead = t
 func seat(i: int, t: Transform3D, up: bool) -> void:
-	if riders == null or i >= riders.instance_count: return
-	seats_at[i] = t
-	if i < guests.size(): riders.set_instance_transform(i, t); riders.set_instance_custom_data(i, Doll.dress(guests[i], 1.0 if up else 0.0))
-	else: riders.set_instance_transform(i, AWAY)
+	if _watched > 0: seats_at[i] = t
+	if i >= guests.size(): return
+	riders.set_instance_transform(i, t if i != me else AWAY); _dress(i, up)
+## Everybody sits on one piece that moves as a whole: move that, and touch a seat only when somebody takes or leaves it.
+func carry(x: Transform3D, at: Array[Transform3D], up: bool) -> void:
+	if riders == null: return
+	_last.transform = x
+	if _watched > 0: for i in at.size(): seats_at[i] = x * at[i]
+	for i in guests.size():
+		if _worn[i] == 0 or i == me: riders.set_instance_transform(i, at[i] if i != me else AWAY)
+		_dress(i, up)
+func _dress(i: int, up: bool) -> void:
+	var k := guests[i] * 2 + (2 if up else 1)
+	if _worn[i] != k: _worn[i] = k; riders.set_instance_custom_data(i, Doll.dress(guests[i], 1.0 if up else 0.0))
+
+## A plan is carried to another place.
+func stand(ride: Ride) -> void: r = ride; position = r.middle(); basis = r.facing(); _ring.clear()
 
 func frame(clock: float, now: float) -> void:
 	if r.job != "": _grow(now); if r.job == "new": return
 	if r.sort == "shop": return
 	if cars: cars.frame(clock); return
 	if parts.is_empty() and riders == null: return
-	guests.clear()
-	if fake:
-		for i in 99: guests.append(i * 7919)
-	else:
-		for g: Guest in r.aboard:
-			if g.mode == Guest.RIDE: guests.append(g.look)
+	if (r.phase != Ride.GO or r.broken) and not fake and _watched <= 0 and absf(clock - _clock) < 0.05: return # it waits. For the little that moves, now and then is enough
+	_move(clock)
+func _move(clock: float) -> void:
+	_clock = clock; guests.clear()
+	if _watched > 0:
+		_watched -= 1
+		if _watched == 0: seats_at.clear()
+	if riders:
+		var most := riders.instance_count
+		if fake:
+			for i in most: guests.append(i * 7919)
+		else:
+			for g: Guest in r.aboard:
+				if g.mode == Guest.RIDE and guests.size() < most: guests.append(g.look)
+		var n := guests.size(); for i in range(n, most): _worn[i] = 0
+		if riders.visible_instance_count != n: riders.visible_instance_count = n # empty seats are the last ones, and are not drawn
+		wanted = most if _watched > 0 else n
 	var go := fake or (r.phase == Ride.GO and not r.broken); var u := clampf((clock - r.t) * r.fast() / float(r.def.run), 0.0, 1.0)
 	if fake: u = fmod(clock / float(r.def.run), 1.0)
 	if r.broken: # stands still where it stopped
 		u = clampf((clock - r.halt - r.t) * r.fast() / float(r.def.run), 0.0, 1.0); go = r.phase == Ride.GO; clock -= r.halt
 	if r.def.has("lake"): _swim(u, go, clock)
 	else: Flat.pose(self, r.key, u, go, clock)
+	if inside: inside.step(u, go, clock)
 
 # ---- building work
 func _scaffold() -> void:
-	rising = ShaderMaterial.new(); rising.shader = load("res://shaders/rising.gdshader"); base.material_override = rising
+	rising = ShaderMaterial.new(); rising.shader = Paints.of("real/rising" if Real.on else "rising"); base.material_override = rising
 	for c in get_children(): if c is MultiMeshInstance3D: (c as MultiMeshInstance3D).material_override = rising; if r.job == "new": c.visible = false
 	if r.sort == "track": return
 	var k := Kit.new(); var w := float(r.def.get("w", 1)); var d := float(r.def.get("d", 1)); var h := minf(tall + 0.4, 9.0); var x := w * 0.5 - 0.05; var z := d * 0.5 - 0.05; var floors := maxi(1, ceili(h / 1.1))
@@ -112,6 +151,8 @@ func _grow(now: float) -> void:
 
 func seat_view(i: int) -> Transform3D:
 	if cars: return cars.seat_view(i)
+	var first := _watched <= 0; _watched = 90
+	if first and is_finite(_clock): _move(_clock)
 	if seats_at.is_empty(): return global_transform * Transform3D(Basis(Vector3.UP, PI), Vector3(0, 1, 0))
 	var t: Transform3D = seats_at.values()[i % seats_at.size()]
 	if r.key == "wheel": # look out over the park, not into the next gondola
@@ -119,6 +160,72 @@ func seat_view(i: int) -> Transform3D:
 		return Transform3D(global_transform.basis.orthonormalized() * Basis(Vector3.UP, PI if side > 0 else 0.0), global_transform * (t.origin + Vector3(0, 0.22, 0.46 * side)))
 	var b := (global_transform.basis * t.basis).orthonormalized()
 	return Transform3D(b * Basis(Vector3.UP, -PI * 0.5), global_transform * t.origin + b.y * 0.42 + b.x * 0.16)
+
+# ---- from a seat, see Real
+var me := -1                    # the seat we sit in ourselves: nobody else is drawn there
+var sharp := false              # it has its finer shapes
+var _plain := []                # [what, its shape] before that
+func _swap(o: Object, m: Mesh) -> void:
+	if o == null: return
+	_plain.append([o, o.get("mesh")])
+	o.set("mesh", m)
+## Makes finer shapes, for about so many milliseconds. True when they are all there.
+func finer(ms: float) -> bool:
+	if sharp or r.job != "": return true # a building site stays as it is
+	Kit.fine = true
+	var done := true
+	if r.sort == "shop": _swap(base, Shops.make(r.key, r.cols, r.level).mesh())
+	elif cars: done = cars.finer(base, Time.get_ticks_usec() + int(ms * 1000.0), _swap)
+	else:
+		var o := Flat.build(r.key, r.cols)
+		Finery.dress(r.key, o, r.cols)
+		_swap(base, o.base.mesh())
+		for i in parts.size(): _swap(parts[i], o.parts[i].kit.mesh())
+		if riders: _swap(riders, Doll.mesh(r.key))
+	Kit.fine = false
+	sharp = done
+	return done
+## Makes what only those see who ride along.
+func open_up(until: int) -> bool:
+	if r.key != "manor" or inside or r.job != "": return true
+	if _coming == null: _coming = Haunt.new().setup(r.cols, mats.solid)
+	Kit.fine = true
+	var there := _coming.grow(until)
+	Kit.fine = false
+	if not there: return false
+	inside = _coming
+	_coming = null
+	add_child(inside)
+	if is_finite(_clock): _move(_clock)
+	return true
+func _forget() -> void: # the half-made inside is no child yet
+	if _coming: _coming.free()
+	_coming = null
+func _notification(what: int) -> void: if what == NOTIFICATION_PREDELETE: _forget()
+func plainer() -> void:
+	for q in _plain: if is_instance_valid(q[0]): q[0].set("mesh", q[1])
+	_plain.clear()
+	if cars: cars.plainer(base)
+	if inside: inside.queue_free()
+	inside = null
+	_forget()
+	sharp = false
+	me = -1
+
+## How many seats one can choose from.
+func chairs() -> int: return cars.chairs() if cars else (mini(4, riders.instance_count) if riders else (4 if r.key == "tower" else 1))
+## The seat with this number, and where it is now: y is up, z ahead, as Doll sits.
+func chair(i: int) -> Transform3D:
+	if cars: return cars.chair(i)
+	var first := _watched <= 0
+	_watched = 90
+	var n := riders.instance_count if riders else 0
+	me = [0, n / 2, n / 4, n * 3 / 4][i % 4] if n > 0 else -1
+	if first and is_finite(_clock): _move(_clock)
+	var t: Transform3D = seats_at.get(me, Transform3D(Basis.IDENTITY, Vector3(0, -90, 0))) if inside == null else inside.seat()
+	if Doll.ON_FOOT.has(r.key): t.origin.y += 0.323 - Doll.ON_FOOT[r.key][0] # from there their eyes are higher
+	if t.origin.y < -50.0: t = Flat.perch(r.key, i, _lead)
+	return Transform3D((global_transform.basis * t.basis).orthonormalized(), global_transform * t.origin)
 
 # ---- swans: once round the lake, and home again
 const GAP := 0.98
@@ -146,7 +253,7 @@ func _swim(u: float, go: bool, clock: float) -> void:
 		a.y += sin(clock * 1.8 + i * 1.3) * 0.014
 		var t := Transform3D(Basis(Vector3.UP, way), a)
 		put(0, i, t.scaled_local(Vector3.ONE * BIG))
-		for j in 2: seat(i * 2 + j, t * Transform3D(Basis.IDENTITY, Vector3(0.13 - j * 0.26, 0.20, -0.10)), false)
+		for j in 2: if i * 2 + j < wanted: seat(i * 2 + j, t.translated_local(Vector3(0.13 - j * 0.26, 0.20, -0.10)), false)
 func _on_ring(s: float) -> Vector3:
 	var q := fposmod(s / _step, float(_ring.size()))
 	return _ring[int(q)].lerp(_ring[(int(q) + 1) % _ring.size()], q - floorf(q))

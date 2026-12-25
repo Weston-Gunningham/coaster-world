@@ -34,6 +34,8 @@ const ALL := {
 	litter = { face = 0, say = ["There is rubbish everywhere.", "I just stepped on a chip. Then another."] },
 	puddle = { face = 0, say = ["Eww. Watch your step.", "Somebody lost their lunch here."] },
 	pretty = { face = 4, say = ["It is lovely round here.", "Somebody really cares about this garden.", "I am taking a photo of that hedge."] },
+	lake = { face = 4, say = ["I could watch the ducks on %s all day.", "%s is so blue!", "Next time we bring peas for the ducks on %s."] },
+	hill = { face = 4, say = ["I want to roll all the way down %s.", "Look at %s! They built that?"] },
 	plain = { face = 2, say = ["This bit is very... flat.", "A flower or two would not hurt."] },
 	music = { face = 4, say = ["This tune is stuck in my head and I like it.", "I cannot walk and not dance."] },
 	show = { face = 4, say = ["The performer pulled a face at me!", "I have not laughed like that in weeks."] },

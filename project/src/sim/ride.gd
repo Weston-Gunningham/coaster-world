@@ -54,6 +54,8 @@ var gate := -1                # path cell numbers for the way in and out, kept u
 var way_out := -1
 var lane := PackedInt32Array() # queue line, front first
 var lane_at := {}
+var mine := -1                # we sit in this train ourselves (0 on other rides): it leaves soon, even when nobody else gets in or the ride is closed. On this device only, see Real
+var hold := false             # we are just sitting down, and it waits for us
 var cap := 5                  # how many can wait
 var next_in := 0.0
 var halt := 0.0
@@ -78,11 +80,18 @@ func facing() -> Basis: return Basis(Vector3.UP, (1 - rot) * PI * 0.5)
 func _front(side: float, ahead: float) -> Vector3i: var p := middle() + facing() * Vector3(side, 0, ahead); return Vector3i(floori(p.x), floori(p.z), z)
 
 func lay(s: Track.Head, words: PackedStringArray, left: bool) -> void:
-	start = s; list = words; flip = left; line = Track.line(s, words); result = Physics.run(def, words, line)
+	list = words; line = Track.line(s, words); result = Physics.run(def, words, line)
 	if result.ok: buzz = result.buzz; thrill = result.thrill; queasy = result.queasy; price = usual()
-	var t0 := s.tile(); x = t0.x; y = t0.y; z = floori((s.y - deck()) / 2.0); rot = s.way; w = 1; d = 1
+	stand(s, left)
+## Only its station, with the doors. The track itself stays where it was laid.
+func stand(s: Track.Head, left: bool) -> void:
+	start = s; flip = left; var t0 := s.tile(); x = t0.x; y = t0.y; z = floori((s.y - deck()) / 2.0); rot = s.way; w = 1; d = 1
 	var n := stations(); var q := (s.way + (3 if left else 1)) % 4; var a := t0; var b := t0 + Vector2i(Land.DX[s.way], Land.DY[s.way]) * (n - 1); var o := Vector2i(Land.DX[q], Land.DY[q]) * 2
 	door = Vector3i(a.x + o.x, a.y + o.y, z); out = Vector3i(b.x + o.x, b.y + o.y, z)
+
+## The same track with its platform on the other side of the station. For trying out.
+func turned() -> Ride:
+	var o := Ride.new().setup(key); o.list = list; o.line = line; o.result = result; o.trains = trains; o.stand(start, not flip); return o
 
 func deck() -> int: return 7 if def.has("under") else 2      # rail height above the ground at the station, in HU
 ## Where people step on, or off.
@@ -91,6 +100,9 @@ func mouth(leaving := false) -> Vector3:
 	if sort == "track": return q - Vector3(Land.DX[_side()], 0, Land.DY[_side()]) * 0.75
 	return q - facing() * Vector3(0, 0, 0.72) if m != q else q
 func _side() -> int: return (start.way + (3 if flip else 1)) % 4
+func ahead() -> int: # the way one walks off from the door, 0..3
+	if sort == "track": return _side()
+	var v := facing() * Vector3(0, 0, 1); return Planner.way(Vector2i.ZERO, Vector2i(roundi(v.x), roundi(v.z)))
 ## Roughly how long the queue takes, in seconds.
 func wait() -> float:
 	if queue.is_empty(): return 0.0

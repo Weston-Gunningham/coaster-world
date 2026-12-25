@@ -1,6 +1,6 @@
 extends SceneTree
 ## A whole game without a window that does what a file tells it, line by line. tests/online.test.mjs runs several of them against a real server.
-## Commands: begin name | share | join code | again | reopen | do {action} | state | wait seconds | pace n | drop seconds | bend | break id | away 1/0 | slept seconds | leave | quit
+## Commands: begin name | hills name | share | join code | again | reopen | do {action} | state | wait seconds | pace n | drop seconds | line | bend | break id | away 1/0 | slept seconds | leave | quit
 var g: Game
 var f := ""
 var line := 0
@@ -37,6 +37,16 @@ func _process(dt: float) -> bool:
 		"begin":
 			g.begin(x, false, 7)
 			_say("ok")
+		"hills": # a park from before there was flat land
+			var co := Company.new()
+			co.begin(x, false, 7)
+			co.parks.clear()
+			co.open_site("meadow", 77, x, Land.HILLY)
+			g.co = co
+			g.slot = Save.fresh()
+			g._go()
+			g.save()
+			_say("ok")
 		"share":
 			g.net.share()
 			_say("ok")
@@ -65,6 +75,9 @@ func _process(dt: float) -> bool:
 			g.net._cut()
 			g.net._again = float(x) if x != "" else 0.4
 			_say("ok")
+		"line": # and is there again
+			g.net._again = 0.0
+			_say("ok")
 		"bend": # makes this copy wrong on purpose
 			g.park.land.h[1000] += 1
 			_say("ok")
@@ -90,6 +103,6 @@ func _process(dt: float) -> bool:
 func _say(t: String) -> void: print("> ", t)
 func _state() -> Dictionary:
 	var n := g.net
-	var o := { state = n.state, code = n.code, look = n.look, error = n.error, missed = n.missed, playing = g.playing, people = n.people.map(func(p: Dictionary) -> String: return p.name), me = n._me, keeper = n._keeper, seeing = n.seeing, sent = n._sent.size(), speed = g.speed, visit = g.co.visit, puppet = g.co.puppet, saves = Save.list().size() }
-	if g.park: o.merge({ mark = g.park.mark(), cash = g.co.cash, hammers = g.co.hammers, rides = g.park.rides.values().map(func(r: Ride) -> Array: return [r.id, r.title, r.built, r.broken, r.trains]), guests = g.park.crowd.count, clock = g.park.clock, title = g.co.title, park = g.park.id, paths = g.park.net.at.size(), decor = g.park.decor.size(), staff = g.park.staff.map(func(s: Dictionary) -> Array: return [s.id, s.name]), stars = g.park.stars, asked = n._syncing > 0.0, odd = n._odd })
+	var o := { state = n.state, code = n.code, look = n.look, error = n.error, missed = n.missed, playing = g.playing, people = n.people.map(func(p: Dictionary) -> String: return p.name), me = n._me, keeper = n._keeper, seeing = n.seeing, sent = n._sent.size(), speed = g.speed, visit = g.co.visit, puppet = g.co.puppet, saves = Save.list().size(), names = Save.list().map(func(q: Dictionary) -> String: return q.title), asked = g.hud.modal != null, hands = g.co.hands if g.co else {} }
+	if g.park: o.merge({ recipe = g.park.land.recipe, digs = g.park.digs.values().map(func(d: Dig) -> Array: return [d.id, d.title, d.job, d.size()]), mark = g.park.mark(), cash = g.co.cash, hammers = g.co.hammers, rides = g.park.rides.values().map(func(r: Ride) -> Array: return [r.id, r.title, r.built, r.broken, r.trains]), guests = g.park.crowd.count, clock = g.park.clock, title = g.co.title, park = g.park.id, paths = g.park.net.at.size(), decor = g.park.decor.size(), staff = g.park.staff.map(func(s: Dictionary) -> Array: return [s.id, s.name]), stars = g.park.stars, asked = n._syncing > 0.0, odd = n._odd })
 	return o

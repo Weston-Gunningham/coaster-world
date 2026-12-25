@@ -16,6 +16,13 @@ func _init() -> void:
 	print(n, " pieces checked")
 	for way in 4: # four quarter turns come home, from any direction
 		for c in ["l1", "l2", "l3", "r1", "r2", "r3"]: var l := Track.line(Track.Head.new(1, 0, 8, way), PackedStringArray([c, c, c, c])); ok(l.closed, "%s ring, facing %d" % [c, way])
+	for key: String in Catalog.TRACKS: # the keys for steeper and flatter lead to a piece from every slope, on every kind of track
+		var steep: int = Catalog.TRACKS[key].steep; var most := mini(steep + 1, 3)
+		for from in range(-most, most + 1):
+			for by in [-1, 0, 1]:
+				var to := TrackTool.next_slope(from, by, steep); var step := "%d>%d" % [from, from + signi(to - from)]
+				ok(Track.STEPS.has(step) and absi(to) <= most, "%s: no piece for %s" % [key, step])
+				if Track.STEPS.has(step): var w: String = Track.STEPS[step]; ok(Track.P.has(w) and Track.P[w].si == from, "%s: %s does not begin with slope %d" % [key, w, from])
 	var t0 := Time.get_ticks_msec()
 	var oval := Track.words("stn stn stn u01+ u11+ u11+ u11+ u11+ u11+ u11+ u11+ u10+ l2 d01 d11 d11 d10 u01 u11 u10 l2")
 	var type: Dictionary = Catalog.TRACKS.junior; var ln := Track.line(Track.Head.new(1, 0, 8, 0), oval); var home := Track.finish(type, ln.heads[-1], ln.heads[0], func(_c): return false)
