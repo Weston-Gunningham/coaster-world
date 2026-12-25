@@ -7,7 +7,6 @@ uniform vec2 goal = vec2(0.5);   // where we are going, in the picture
 uniform vec3 glare = vec3(0.0);  // the colour of the sun when it shines into the lens
 uniform vec2 sun_at = vec2(0.5);
 uniform float wet = 0.0;         // drops on the glass
-uniform float shut = 0.0;        // 1: dark, while something is being changed behind it
 uniform float wide = 1.78;
 uniform float deep = 0.0;        // 1: under the water of a lake
 global uniform float clock;
@@ -61,5 +60,5 @@ void fragment() {
 	vec2 v = UV - 0.5;
 	c *= 1.0 - dot(v, v) * (0.42 + rush * 0.35);
 	c += (fract(sin(dot(FRAGCOORD.xy, vec2(12.9898, 78.233)) + clock) * 43758.5453) - 0.5) / 200.0; // no stripes in the sky
-	COLOR = vec4(mix(c, vec3(0.055, 0.05, 0.10), shut), 1.0);
+	COLOR = vec4(c, 1.0);
 }

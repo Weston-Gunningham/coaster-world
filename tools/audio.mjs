@@ -1,6 +1,6 @@
 // Every tune and every sound of the game, worked out from the notes and recipes below. Nothing is sampled or borrowed.
 // node tools/audio.mjs [names...]  ->  project/audio/*.wav
-import { mkdirSync, writeFileSync, readdirSync, statSync, existsSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { Worker, isMainThread, workerData, parentPort } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
 
@@ -13,15 +13,17 @@ const rnd = () => ((seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff) /
 const noise = () => rnd() * 2 - 1;
 const mix = (a, b, t) => a + (b - a) * t;
 
+/** a: samples, or two lists of them, one for each ear. */
 function wav(name, a, loop = false, loud = 0.9) {
+  const ears = Array.isArray(a) ? a : [a], C = ears.length;
   let peak = 0;
-  for (const v of a) peak = Math.max(peak, Math.abs(v));
-  const g = peak > 0 ? loud / peak : 1, n = a.length, x = loop ? 68 : 0, b = Buffer.alloc(44 + n * 2 + x);
-  b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2 + x, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22);
-  b.writeUInt32LE(SR, 24); b.writeUInt32LE(SR * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 2, 40);
-  for (let i = 0; i < n; i++) b.writeInt16LE(Math.round(Math.max(-1, Math.min(1, a[i] * g)) * 32000), 44 + i * 2);
+  for (const e of ears) for (const v of e) peak = Math.max(peak, Math.abs(v));
+  const g = peak > 0 ? loud / peak : 1, n = ears[0].length, long = n * 2 * C, x = loop ? 68 : 0, b = Buffer.alloc(44 + long + x);
+  b.write('RIFF', 0); b.writeUInt32LE(36 + long + x, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(C, 22);
+  b.writeUInt32LE(SR, 24); b.writeUInt32LE(SR * 2 * C, 28); b.writeUInt16LE(2 * C, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(long, 40);
+  for (let i = 0; i < n; i++) for (let c = 0; c < C; c++) b.writeInt16LE(Math.round(Math.max(-1, Math.min(1, ears[c][i] * g)) * 32000), 44 + (i * C + c) * 2);
   if (loop) {
-    const o = 44 + n * 2;
+    const o = 44 + long;
     b.write('smpl', o); b.writeUInt32LE(60, o + 4); b.writeUInt32LE(Math.round(1e9 / SR), o + 16); b.writeUInt32LE(60, o + 20);
     b.writeUInt32LE(1, o + 36); b.writeUInt32LE(0, o + 52); b.writeUInt32LE(n - 1, o + 56);
   }
@@ -194,16 +196,77 @@ const FX = {
   bell: () => ring([[0, 86], [0.16, 86], [0.32, 86]], 'bells', 0.7),
   whistle: () => { seed = 8; const a = new Float32Array(SR * 1.3), f = band(1100, 2); for (const [t0, d] of [[0, 0.32], [0.42, 0.75]]) for (let i = 0; i < d * SR; i++) { const x = i / SR, e = Math.min(1, x / 0.05) * Math.min(1, (d - x) / 0.12), w = 1 - 0.05 * Math.exp(-x * 14); a[Math.round(t0 * SR) + i] += (sines(x * w, 660, 1, 0.5, 1.26, 0.45, 1.5, 0.4, 2, 0.2) + f(noise()) * 0.6) * e * 0.4; } return room(a, 0.3, 1, false); },
   // things that go on and on
-  lift: () => { seed = 12; const a = new Float32Array(Math.round(SR * 0.96)), n = a.length; for (let k = 0; k < 8; k++) { const o = Math.round(k * n / 8), v = 0.8 + rnd() * 0.3, b1 = band(1250 + rnd() * 120, 9), b2 = band(2350 + rnd() * 200, 8); for (let i = 0; i < SR * 0.07; i++) { const x = i / SR, s = noise() * Math.exp(-x * 130); a[(o + i) % n] += (b1(s) * 2.2 + b2(s) * 1.6 + Math.sin(TAU * 170 * x) * Math.exp(-x * 70) * 0.6 + s * 0.3) * v; } } return a; },
-  steel: () => wash(2.4, 21, [[260, 0.8, 1.2], [620, 1.4, 0.8], [1500, 2.5, 0.35]], (t) => 0.8 + 0.2 * Math.sin(TAU * 5 / 2.4 * t)),
-  wood: () => { const a = wash(2.4, 22, [[130, 0.9, 1.8], [330, 1.2, 1.1], [900, 1.5, 0.35]], () => 0.7), n = a.length; for (let k = 0; k < 16; k++) { const o = Math.round((k + (k % 2 ? -0.28 : 0)) * n / 16); for (let i = 0; i < SR * 0.09; i++) { const x = i / SR; a[(o + i + n) % n] += Math.sin(TAU * (150 - 380 * x) * x) * Math.exp(-x * 42) * 0.55; } } return a; },
+  // A train, in layers that Aboard mixes by its speed. At its own pitch each sounds like a train at the speed that stands beside it in aboard.gd.
+  // lift: the hooks below each car fall from tooth to tooth, ten in 2.4 seconds, and the motor hums under them
+  lift: () => {
+    seed = 12;
+    const n = Math.round(SR * 2.4), a = new Float32Array(n), hum = wash(2.4, 13, [[300, 1.5, 0.5], [2600, 2.5, 0.12]], (t) => 0.8 + 0.2 * Math.sin(TAU * 25 * t));
+    for (let k = 0; k < 10; k++) {
+      const at = k * n / 10, v = 0.86 + rnd() * 0.28;
+      strike(a, at, 415 * (0.97 + rnd() * 0.06), v, 1);
+      strike(a, at + SR * (0.085 + rnd() * 0.012), 470 * (0.97 + rnd() * 0.06), v * 0.34, 0.8); // the car behind
+      for (let j = 0; j < 4; j++) { const o = Math.round(at + rnd() * n / 10), b = band(2600 + rnd() * 2600, 6), w = 0.10 + rnd() * 0.16; for (let i = 0; i < SR * 0.02; i++) a[(o + i) % n] += b(noise()) * Math.exp(-i / SR * 260) * w; } // links
+    }
+    const out = room(a, 0.16, 0.8);
+    for (let i = 0; i < n; i++) { const t = i / SR; out[i] += hum[i] * 0.10 + (Math.sin(TAU * 100 * t) * 0.045 + Math.sin(TAU * 150 * t + 1) * 0.03 + Math.sin(TAU * 200 * t) * 0.022) * (0.85 + 0.15 * Math.sin(TAU * 5 / 2.4 * t)); }
+    return out;
+  },
+  // the chain takes hold of the train
+  catch: () => {
+    seed = 14;
+    const a = new Float32Array(Math.round(SR * 0.95)), f = band(420, 0.7);
+    for (let i = 0; i < SR * 0.4; i++) { const x = i / SR; a[i] += (Math.sin(TAU * (92 * x - 45 * x * x)) * Math.exp(-x * 13) * 1.3 + f(noise()) * Math.exp(-x * 26) * 1.5) * Math.min(1, x / 0.002); }
+    strike(a, SR * 0.012, 330, 0.9, 1.5);
+    for (let k = 0, t = 0.10; k < 8; k++, t += 0.045 + k * 0.012) strike(a, SR * t, 520 + rnd() * 260, 0.34 * 0.80 ** k, 0.6);
+    return room(a, 0.2, 0.9, false);
+  },
+  // the deep growl of the wheels, in the seat more than in the ear
+  roll: () => { const a = wash(4, 20, [[52, 1.0, 1.5], [88, 1.1, 1.7], [150, 1.2, 1.35], [255, 1.3, 0.85], [430, 1.2, 0.36]], (t) => 0.72 + 0.12 * Math.sin(TAU * 5 / 4 * t) + 0.08 * Math.sin(TAU * 13 / 4 * t + 1) + 0.13 * Math.sin(TAU * 13 * t)); return a.map((v) => Math.tanh(v * 0.9)); },
+  // hollow steel rails howl
+  steel: () => ears(3.2, 21, [[212, 4.5, 1.25], [318, 5, 1.0], [492, 5.5, 1.05], [760, 6, 0.75], [1180, 5, 0.48], [2050, 2, 0.26]], (t, c) => 0.78 + 0.10 * Math.sin(TAU * 7 / 3.2 * t + c) + 0.07 * Math.sin(TAU * 11 / 3.2 * t + 2 * c) + 0.12 * Math.sin(TAU * 12.5 * t + c * 0.8), 0.75),
+  // planks rattle, and now and then something creaks
+  wood: () => {
+    const [l, r] = ears(3.2, 22, [[118, 0.9, 1.6], [270, 1.3, 1.25], [640, 1.7, 0.62], [1500, 1.6, 0.20]], (t, c) => 0.66 + 0.10 * Math.sin(TAU * 9 / 3.2 * t + c), 0.7), n = l.length;
+    seed = 52;
+    for (let k = 0; k < 24; k++) {
+      const at = Math.round((k + (k % 2 ? -0.32 : 0) + (rnd() - 0.5) * 0.16) * n / 24), v = 0.55 + rnd() * 0.5, p = 142 + rnd() * 34, side = 0.35 + rnd() * 0.3, b = band(900 + rnd() * 500, 2);
+      for (let i = 0; i < SR * 0.12; i++) { const x = i / SR, s = (Math.sin(TAU * (p - 260 * x) * x) * Math.exp(-x * 34) * 0.85 + Math.sin(TAU * p * 2.7 * x) * Math.exp(-x * 60) * 0.40 + b(noise()) * Math.exp(-x * 90) * 0.9) * v * Math.min(1, x / 0.001), q = (at + i + n) % n; l[q] += s * (1.3 - side); r[q] += s * (0.3 + side); }
+    }
+    for (const [t0, d, p, w] of [[0.55, 0.30, 640, 0.3], [2.15, 0.38, 520, 0.7]]) { let ph = 0; for (let i = 0; i < d * SR; i++) { const u = i / (d * SR), q = (Math.round(t0 * SR) + i) % n; ph += p * (1 + 0.22 * u + 0.05 * Math.sin(u * 40)) / SR; ph -= Math.floor(ph); const s = (ph * 2 - 1) * Math.sin(u * Math.PI) ** 2 * 0.10; l[q] += s * w * 2; r[q] += s * (1 - w) * 2; } }
+    return [l, r];
+  },
+  // ta-tack: six joints between two lengths of rail in 2.4 seconds
+  joint: () => {
+    seed = 26;
+    const n = Math.round(SR * 2.4), a = new Float32Array(n);
+    for (let k = 0; k < 6; k++) for (const [off, v] of [[0, 1], [0.074, 0.72]]) {
+      const at = Math.round((k * 0.4 + off + (rnd() - 0.5) * 0.008) * SR + n) % n, w = v * (0.8 + rnd() * 0.4), p = 176 * (0.95 + rnd() * 0.1), b = band(1500 + rnd() * 500, 2.5);
+      for (let i = 0; i < SR * 0.11; i++) { const x = i / SR; a[(at + i) % n] += (Math.sin(TAU * (p - 300 * x) * x) * Math.exp(-x * 38) + Math.sin(TAU * p * 3.13 * x) * Math.exp(-x * 62) * 0.42 + b(noise()) * Math.exp(-x * 150) * 0.9) * w * Math.min(1, x / 0.001); }
+    }
+    return room(a, 0.10, 0.8);
+  },
+  // what a tunnel makes of it
+  boom: () => room(wash(3, 27, [[64, 7, 1.6], [127, 8, 1.4], [189, 8, 1.1], [254, 9, 0.8], [382, 8, 0.45], [560, 4, 0.2]], (t) => 0.75 + 0.15 * Math.sin(TAU * 4 / 3 * t) + 0.10 * Math.sin(TAU * 11 / 3 * t)), 0.5, 1.5),
+  // brakes: air, and iron on iron
+  brake: () => {
+    seed = 15;
+    const a = new Float32Array(Math.round(SR * 1.25)), h = high(2600), f = band(3600, 0.9), g = band(5400, 1.2);
+    let p1 = 0, p2 = 0;
+    for (let i = 0; i < a.length; i++) { const x = i / SR, q = noise(); p1 += (1540 - 210 * x) / SR; p2 += (2310 - 260 * x) / SR; a[i] = (h(q) * 0.25 + f(q) * 0.8 + g(q) * 0.5) * Math.min(1, x / 0.02) * Math.exp(-x * 4.2) + (Math.sin(TAU * p1) + 0.5 * Math.sin(TAU * p2)) * (0.6 + 0.4 * Math.sin(TAU * 47 * x)) * Math.min(1, x / 0.15) * Math.exp(-x * 3.4) * 0.11; }
+    return room(a, 0.2, 1, false);
+  },
+  // the little engine of a kart
+  motor: () => { seed = 16; const n = SR, a = new Float32Array(n), f = [band(190, 1.2), band(430, 1.6), band(980, 1.8)]; for (let pass = 0; pass < 2; pass++) for (let i = 0; i < n; i++) { const u = (i / n * 58) % 1, k = Math.floor(i / n * 58), s = (Math.exp(-u * 7) - 0.14) * (k % 2 ? 0.72 : 1) + noise() * 0.10; a[i] = f[0](s) * 1.6 + f[1](s) * 1.1 + f[2](s) * 0.6; } return a; },
+
   stream: () => { const a = wash(3.2, 23, [[500, 0.6, 0.8], [1700, 0.9, 0.8], [3600, 1.2, 0.4]], (t) => 0.85 + 0.15 * Math.sin(TAU * 3 / 3.2 * t)), n = a.length; for (let k = 0; k < 60; k++) { const o = Math.floor(rnd() * n), p = 500 + rnd() * 1000; for (let i = 0; i < SR * 0.05; i++) { const x = i / SR; a[(o + i) % n] += Math.sin(TAU * (p * x + p * 4 * x * x)) * Math.exp(-x * 60) * 0.10; } } return a; },
-  wind: () => wash(4.2, 25, [[240, 0.6, 1.5], [620, 1.1, 0.9], [1500, 1.6, 0.30]], (t) => 0.72 + 0.17 * Math.sin(TAU * 3 / 4.2 * t) + 0.11 * Math.sin(TAU * 8 / 4.2 * t + 1)),
+  // wind in two layers: one beats against the ears, the other whistles past them when it gets fast. Each ear has its own
+  wind: () => { const slow = [low(5), low(5)], a = ears(4.8, 25, [[125, 0.7, 1.0], [290, 0.7, 1.15], [680, 0.9, 0.78], [1500, 1.2, 0.30]], (t, c) => 0.70 + 0.13 * Math.sin(TAU * 3 / 4.8 * t + c * 1.9) + 0.09 * Math.sin(TAU * 8 / 4.8 * t + 1 + c), 0.45); return a.map((e, c) => buffet(e, slow[c], 71 + c, 5)); },
+  rush: () => { const quick = [low(9), low(9)], a = ears(3.2, 28, [[1050, 1.1, 0.75], [1720, 9, 0.34], [2300, 1.4, 0.85], [2950, 11, 0.22], [4300, 1.2, 0.55]], (t, c) => 0.80 + 0.12 * Math.sin(TAU * 4 / 3.2 * t + c * 2.3), 0.35); return a.map((e, c) => buffet(e, quick[c], 81 + c, 6)); },
   rain: () => { const a = wash(3.0, 24, [[2600, 0.5, 1], [5200, 0.8, 0.9]], () => 1), n = a.length; for (let k = 0; k < 220; k++) { const o = Math.floor(rnd() * n), v = 0.1 + rnd() * 0.25; for (let i = 0; i < SR * 0.006; i++) a[(o + i) % n] += noise() * v * (1 - i / (SR * 0.006)); } return a; },
   birds: () => { seed = 31; const a = new Float32Array(SR * 11), n = a.length; for (let k = 0; k < 15; k++) { const t0 = rnd() * 11, p = 2300 + rnd() * 1900, many = 2 + Math.floor(rnd() * 5), v = 0.25 + rnd() * 0.75, kind = Math.floor(rnd() * 3), gap = 0.09 + rnd() * 0.08; for (let j = 0; j < many; j++) { const d = 0.05 + rnd() * 0.05, o = Math.round((t0 + j * gap) * SR); let ph = 0; for (let i = 0; i < d * SR; i++) { const u = i / (d * SR), f = p * (kind === 0 ? 1.25 - u * 0.45 : kind === 1 ? 0.9 + u * 0.35 : 1 + 0.16 * Math.sin(u * 19)); ph += f / SR; a[(o + i) % n] += Math.sin(TAU * ph) * Math.sin(u * Math.PI) * v * 0.5; } } } return room(a, 0.7, 1.3); },
   crickets: () => { seed = 32; const a = new Float32Array(SR * 6), n = a.length; for (let who = 0; who < 5; who++) { const p = 3900 + who * 210, v = 0.25 + rnd() * 0.5, off = rnd() * 6, each = [0.5, 0.75, 0.6, 1.0, 0.75][who]; for (let k = 0; k < Math.round(6 / each); k++) for (let j = 0; j < 3; j++) { const o = Math.round((off + k * each + j * 0.045) * SR); for (let i = 0; i < SR * 0.03; i++) { const u = i / (SR * 0.03); a[(o + i) % n] += Math.sin(TAU * p * i / SR) * Math.sin(u * Math.PI) * v * 0.3; } } } return room(a, 0.4, 1.2); },
 };
-const LOOPS = ['hum', 'lift', 'steel', 'wood', 'stream', 'rain', 'wind', 'birds', 'crickets'], TWICE = { scream: 3, splash: 2 };
+const LOOPS = ['hum', 'lift', 'roll', 'steel', 'wood', 'joint', 'boom', 'motor', 'stream', 'rain', 'wind', 'rush', 'birds', 'crickets'], WIDE = ['steel', 'wood', 'wind', 'rush'], TWICE = { scream: 3, splash: 2 };
 /** Noise that never repeats itself audibly and joins up at the ends. */
 function wash(len, s, bands, swell) {
   seed = s;
@@ -211,6 +274,29 @@ function wash(len, s, bands, swell) {
   for (const [f, q, v] of bands) { const b = band(f, q); for (let i = 0; i < 4000; i++) b(src[n - 4000 + i]); for (let i = 0; i < n; i++) a[i] += b(src[i]) * v; }
   for (let i = 0; i < n; i++) a[i] *= swell(i / SR);
   return a;
+}
+/** The same for two ears: some of it is heard by both, the rest by one alone. shared: how much, 0 to 1. */
+function ears(len, s, bands, swell, shared) {
+  const both = wash(len, s, bands, () => 1);
+  return [0, 1].map((c) => { const own = wash(len, s + 100 + c * 50, bands, () => 1), a = Math.sqrt(shared), b = Math.sqrt(1 - shared); return own.map((v, i) => (both[i] * a + v * b) * swell(i / SR, c)); });
+}
+/** Gusts that never come alike. Slow noise, joined at its ends, makes it louder and softer. */
+function buffet(a, slow, s, deep) {
+  seed = s;
+  const n = a.length, src = Float32Array.from({ length: n }, noise);
+  for (let i = n - 9000; i < n; i++) slow(src[i]);
+  return a.map((v, i) => v * Math.max(0.25, 1 + slow(src[i]) * deep * 1.6));
+}
+/** Iron falls on iron: tones that do not fit together, a thud and a click. o: at which sample, big: how long it rings. */
+function strike(a, o, p, v, big) {
+  const b = band(3300, 1.1), n = a.length;
+  o = Math.round(o);
+  for (let i = 0; i < SR * 0.24 * big; i++) {
+    const x = i / SR;
+    let s = Math.sin(TAU * 108 * x) * Math.exp(-x * 30 / big) * 0.62 + b(noise()) * Math.exp(-x * 170) * 1.1;
+    for (const [f, w, d] of [[1, 0.62, 19], [2.32, 0.60, 24], [3.87, 0.42, 34], [5.21, 0.26, 48], [7.93, 0.14, 80]]) s += Math.sin(TAU * p * f * x + f) * Math.exp(-x * d / big) * w;
+    a[(o + i) % n] += s * v * Math.min(1, x / 0.0008);
+  }
 }
 /** [start, length, from, to, volume, t triangle | r rough | m metal | n noise] */
 function blip(list) {
@@ -239,7 +325,7 @@ function make(n) {
   for (let i = 0; i < many; i++) wav(many > 1 ? n + (i + 1) : n, FX[n](i), LOOPS.includes(n), LOOPS.includes(n) ? 0.8 : 0.9);
   return n;
 }
-const IMPORT = (loop) => `[remap]\n\nimporter="wav"\ntype="AudioStreamWAV"\n\n[params]\n\nforce/8_bit=false\nforce/mono=true\nforce/max_rate=false\nforce/max_rate_hz=44100\nedit/trim=false\nedit/normalize=false\nedit/loop_mode=${loop ? 1 : 0}\nedit/loop_begin=0\nedit/loop_end=-1\ncompress/mode=2\n`;
+const IMPORT = (loop, wide) => `[remap]\n\nimporter="wav"\ntype="AudioStreamWAV"\n\n[params]\n\nforce/8_bit=false\nforce/mono=${!wide}\nforce/max_rate=false\nforce/max_rate_hz=44100\nedit/trim=false\nedit/normalize=false\nedit/loop_mode=${loop ? 1 : 0}\nedit/loop_begin=0\nedit/loop_end=-1\ncompress/mode=2\n`;
 if (isMainThread) {
   mkdirSync(OUT, { recursive: true });
   const t = Date.now(), want = process.argv.slice(2), jobs = (want.length ? want : [...Object.keys(SONGS), ...Object.keys(FX)]), hands = 4;
@@ -251,7 +337,11 @@ if (isMainThread) {
     w.on('error', bad);
     next();
   })));
-  for (const f of readdirSync(OUT).filter((q) => q.endsWith('.wav'))) if (!existsSync(`${OUT}/${f}.import`)) writeFileSync(`${OUT}/${f}.import`, IMPORT(SONGS[f.slice(0, -4)] || LOOPS.includes(f.slice(0, -4))));
+  for (const f of readdirSync(OUT).filter((q) => q.endsWith('.wav'))) {
+    const n = f.slice(0, -4), p = `${OUT}/${f}.import`, wide = WIDE.includes(n);
+    if (!existsSync(p)) writeFileSync(p, IMPORT(SONGS[n] || LOOPS.includes(n), wide));
+    else { const was = readFileSync(p, 'utf8'), now = was.replace(/force\/mono=\w+/, `force/mono=${!wide}`); if (now !== was) writeFileSync(p, now); }
+  }
   const l = readdirSync(OUT).filter((q) => q.endsWith('.wav'));
   console.log(`${l.length} sounds, ${(l.reduce((s, f) => s + statSync(`${OUT}/${f}`).size, 0) / 1048576).toFixed(1)} MB before packing, ${((Date.now() - t) / 1000).toFixed(1)} s`);
 } else parentPort.on('message', (n) => { try { parentPort.postMessage({ name: n, said: make(n) }); } catch (e) { parentPort.postMessage({ error: `${n}: ${e.stack}` }); } });

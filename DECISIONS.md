@@ -20,6 +20,9 @@
 | A queue line belongs to one ride and is changed as one thing | Lines laid piece by piece joined whatever lay beside them |
 | Every sweeper has a piece of the park | Before, all of them ran for the same rubbish. Twenty left 28 dirty spots in the sample park, now 2 or 3. The pieces are shared out by how much falls there, not by size |
 | **Ride it** has a picture of its own | The owner wants to feel like being in a real park, and the toy picture cannot give that from a seat. From above the look stays |
+| The last picture of the park stays until the seat is ready | The owner's wish. A dark screen for some seconds felt like a fault. The copy is made by the graphics chip, because reading a picture back costs a phone far more |
+| Our own train has sound players of its own | The owner's wish: the ride one sits on comes first. Before, the six voices went to whatever was loudest, and our train could lose its own |
+| The sounds of a ride are layers that only change in volume and pitch | A browser plays them by itself and lets nothing else change on the way. An effect on a sound bus would be heard in the Windows version only |
 | **Ride it** finds out by itself how much a device can do | The same ride looks good on a computer and still runs on a phone. Settings has it by hand |
 | The train waits for you, leaves soon after, and also goes on a closed or empty ride | You pressed **Ride it** to ride |
 | "Finish it for me" in the designer | Closing the loop is the hardest part for newcomers. It keeps the footpath to the station free, thinks about the train's speed, leans the bends and brakes before tight ones. When the last pieces lead nowhere it may take back up to five. Undo returns them |

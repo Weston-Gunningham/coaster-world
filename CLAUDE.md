@@ -23,6 +23,7 @@
 | World | `world/land.gd`, `biome.gd` | The 512 x 512 ground, its 1024 plots, the six kinds of place |
 | | `world/chunk.gd`, `world_view.gd`, `ride_view.gd`, `track_view.gd`, `people_view.gd`, `dig_view.gd`, `nature.gd`, `fx.gd`, `view.gd` | Everything drawn, and the camera |
 | Ride it | `world/real.gd` and what it calls | The picture from a seat. Read [RIDE-VIEW](RIDE-VIEW.md) first |
+| Sound | `sound.gd`, `aboard.gd` | What the park sounds like where one looks, and our own ride from the seat |
 | Tools | `tools/` | What the player holds: paths, queue lines, placing, the track designer, lakes and hills, scenery, clearing |
 | Menus | `ui/ui.gd`, `hud.gd`, `page.gd` | The look, what lies over the park, one page |
 | | `ui/pages.gd`, `earth.gd`, `office.gd`, `title.gd`, `floats.gd` | Building pages, pages of lakes and hills, company pages, first screen, floating labels |
@@ -65,7 +66,7 @@
 
 | Command | What it does |
 |---|---|
-| `./chk.sh` | Compiles every script. Good is `loaded 101`, otherwise it ends with `BAD` |
+| `./chk.sh` | Compiles every script. Good is `loaded 105`, otherwise it ends with `BAD` |
 | `./chk.sh paints` | Opens a small window and has the graphics chip compile every shader. Good is `painted with 30 shaders` |
 | `./chk.sh import` | The same after new art. Do this after every bake |
 | `./t.sh <test> [seconds] [-- options]` | Runs one test from `project/tests` |
@@ -74,6 +75,7 @@
 | `./shot.sh bake "bake=1"` | Photographs every ride and stall for the menus. Use `RES=1100x620` |
 | `./t.sh title_pack 90` | Packs the sample park for the first screen. Do this when `demo.gd` changes |
 | `node tools/peek.mjs`, `node tools/hear.mjs` | A closer look at a picture, or at a sound |
+| Steps `board:` and `lap:` of `./see.sh` | Measure sitting down, getting off, and the sound of a lap. See [RIDE-VIEW](RIDE-VIEW.md#measuring-it) |
 | `node tools/slim.mjs web/share.png` | Makes a picture with few colours smaller, every pixel the same. For the picture in link previews |
 | `node tools/taps.mjs [seconds] [testers] [first seed] [together]` | Testers that tap everything at random, and now and then see whether the game still listens. Every mistake is listed once with the way to it. The same seed gives nearly the same taps |
 | `npm test` | The server, the page around the game and real copies of the game, 1 to 2 minutes. `tests/copies.mjs` starts and steers the copies, `tests/calm.mjs` keeps pauses honest on a busy computer |

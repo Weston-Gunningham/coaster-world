@@ -86,6 +86,7 @@ npm run build:windows
 | `./t.sh sweep 110` | Sweepers spread out over the park, and how clean they keep it | 1 minute |
 | `./t.sh dig 170` | Lakes and hills: price, time, what stays standing, putting it back, where ready-made ones are offered, and other players see the same | 2 minutes |
 | `./t.sh seat 200 -- rides` | Sits on every ride and gets off again: the park is as it was. `-- changes` and `-- alone` for things that happen meanwhile | 1 to 3 minutes |
+| `./t.sh sound 150` | Who is heard when too much sounds at once, and four rides from the seat: wheels and wind grow with speed, the chain sounds only on the chain, a tunnel echoes, and all is quiet after getting off. `-- looper` tries one of them | 1 to 2 minutes |
 | `./t.sh designs 110` | Runs and rates every ready-made track, and writes them for the game. A track with a warning counts as bad | 1 minute |
 | `./t.sh ways 110` | Guests can walk to every ready-made track | 1 minute |
 | `./t.sh room 110` | Where the game puts a ready-made track by itself: near, with a whole queue line and short ways for guests, and not in among other rides. In a new park and in the sample park | 1 minute |

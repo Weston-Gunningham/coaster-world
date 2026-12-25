@@ -13,7 +13,7 @@ dest_files=["res://.godot/imported/wind.wav-ab73a76a2a5c29a7edc9864f3cea3e56.sam
 [params]
 
 force/8_bit=false
-force/mono=true
+force/mono=false
 force/max_rate=false
 force/max_rate_hz=44100
 edit/trim=false

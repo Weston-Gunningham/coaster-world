@@ -11,7 +11,7 @@
 | A browser may clear away parks that were never shared | The game asks the browser to keep them, and the browser decides. Safari removes what a site has kept after seven days of browsing without a visit, but not for a game on the Home Screen. A shared park is also kept by the site, and a park can be saved to a file |
 | The same park open in two copies of the Windows version | The copy that saves last wins. In a browser this cannot happen |
 | A page in a hidden tab stops | Browsers do that. Building time and earnings carry on, guests stand still. If somebody else is in the park, theirs carries on |
-| The first **Ride it** in a browser starts behind a cover for some seconds | The graphics chip learns the paints for it. Later ones start at once |
+| The first **Ride it** takes some seconds until one sits | The graphics chip learns the paints for it: 5 to 20 seconds in a browser on this laptop, by how busy it is, and once more than 30 in the Windows version on its very first start. The park stays on the screen meanwhile, but it stands still for part of the wait. Later rides start within a second or two |
 | Supports of a track go through trees | From a seat one can see it. Rides, paths, stalls and other tracks they avoid |
 | A ride boxed in on all sides gets no queue line | The game says so. Moving something nearby and **Make queue lines** on the Park page help |
 | "Finish it for me" sometimes finds no way | 2 of 48 tries in a crowded park found none, because the track was boxed in. The game then says so |

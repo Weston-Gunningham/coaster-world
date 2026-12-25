@@ -2,18 +2,26 @@ class_name Sound
 extends Node
 ## Music, the clicks of the menus, and what the park sounds like where you are looking: trains, screams, chatter, birds, rain, hammers.
 ## Every sound comes from tools/audio.mjs.
+##
+## Who is heard, in this order: the train we sit in, which has players of its own (aboard.gd), then trains with people in them, then empty ones and everything else that keeps sounding.
+## The faster we go, the further all the others step back.
 
 const DIR := "res://audio/"
 const LEVEL := { "click": -9.0, "tick": -14.0, "open": -10.0, "no": -8.0, "piece": -6.0, "unpiece": -8.0, "path": -8.0, "plant": -8.0, "put": -7.0, "dig": -7.0, "sweep": -9.0, "idea": -5.0, "cash": -8.0, "hire": -8.0, "land": -4.0, "wand": -7.0, "fanfare": -6.0, "rank": -3.0, "title": -8.0, "thud": -5.0, "crash": -5.0, "break": -9.0 }
 const WOBBLE := ["piece", "unpiece", "path", "plant", "put", "dig", "hammer", "click", "scream", "splash", "laugh", "cheer"]
 const MANY := { scream = 3, splash = 2 }
-const VOICES := 6              # things that keep sounding at a place, the loudest first
+const VOICES := 6              # things that keep sounding at a place, the most important first
+const BESIDE := 4              # so many of them while we ride
+const EMPTY := 0.4             # a train without people counts for so much of one with
+const STAYS := 1.2             # and what sounds already for a little more, or two that are alike would take turns
 
 var g: Game
 var _lib := {}
 var _fx: Array[AudioStreamPlayer] = []
 var _here: Array[AudioStreamPlayer2D] = []
 var _voice: Array = []         # { p: player, key, want }
+var _ride: Aboard = null       # what we hear of our own ride
+var _in := 0.0                 # how much we are in our seat: 0 above the park, 1 there. It goes with the picture, see still.gd
 var _air := {}                 # name -> player: sounds that are everywhere
 var _tune: AudioStreamPlayer = null
 var _old: AudioStreamPlayer = null
@@ -31,6 +39,7 @@ var _knock := 0.0
 var _chat := 4.0
 var _near := 0                 # guests on screen
 var _count := 0.0
+var _full := false             # somebody waits for a voice
 
 func setup(game: Game) -> Sound:
 	g = game
@@ -40,7 +49,9 @@ func setup(game: Game) -> Sound:
 		_fx.append(p)
 	for i in 6: _here.append(_placed())
 	for i in VOICES: _voice.append({ p = _placed(), key = "", want = 0.0, vol = 0.0 })
-	for n in ["hum", "birds", "crickets", "rain", "wind"]:
+	_ride = Aboard.new().setup(self)
+	add_child(_ride)
+	for n in ["hum", "birds", "crickets", "rain"]:
 		var p := AudioStreamPlayer.new()
 		p.stream = _wav(n)
 		p.volume_db = -80.0
@@ -92,28 +103,36 @@ func at(n: String, where: Vector3, loud := 0.0, pitch := 1.0) -> void:
 	p.pitch_scale = pitch * (randf_range(0.93, 1.08) if n in WOBBLE else 1.0)
 	p.play()
 func _spot(w: Vector3) -> Vector2:
-	if g.riding: # left and right of where we look
-		var to := g.view.cam.global_transform.affine_inverse() * w
-		return g.view.win * (Vector2(0.5, 0.5) + Vector2(clampf(to.x / maxf(2.0, to.length()), -1, 1) * 0.5, 0.0))
-	return g.view.to_screen(w)
+	var o := g.view.win * 0.5 + _above(w)
+	if _in <= 0.0: return o
+	var to := g.view.cam.global_transform.affine_inverse() * w # left and right of where we look
+	return o.lerp(g.view.win * (Vector2(0.5, 0.5) + Vector2(clampf(to.x / maxf(2.0, to.length()), -1, 1) * 0.5, 0.0)), _in)
+## Where a place is on the screen when we look at the park from above, measured from the middle. The camera itself may be in a seat already.
+func _above(w: Vector3) -> Vector2:
+	var b := g.view.basis_now()
+	var d := w - g.view.focus
+	return Vector2(d.dot(b.x), -d.dot(b.y)) * g.view.tile / sqrt(2.0) * g.view.px
 ## How loud something at a place is, 0 to 1.
 func hear(w: Vector3) -> float:
-	if g.riding: return 1.0 / (1.0 + w.distance_squared_to(g.view.cam.global_position) / 18.0)
-	var o := (g.view.to_screen(w) - g.view.win * 0.5) / (minf(g.view.win.x, g.view.win.y) * 0.62)
-	var d := o.length()
-	if d > 2.4: return 0.0
-	return clampf(g.view.tile / 44.0, 0.22, 1.15) / (1.0 + d * d * 1.5)
+	var there := 1.0 / (1.0 + w.distance_squared_to(g.view.cam.global_position) / 18.0) if _in > 0.0 else 0.0
+	if _in >= 1.0: return there
+	var d := _above(w).length() / (minf(g.view.win.x, g.view.win.y) * 0.62)
+	return lerpf(clampf(g.view.tile / 44.0, 0.22, 1.15) / (1.0 + d * d * 1.5) if d <= 2.4 else 0.0, there, _in)
 
 # ---- every frame
 func _process(dt: float) -> void:
 	if g == null: return
+	var real := g.view.real
+	_in = 1.0 - smoothstep(0.0, 1.0, real.shut) if real else 0.0
+	if real and _in <= 0.0 and is_instance_valid(real.seat): _ride.fetch(real.seat.r)
+	_ride.frame(dt, real, _in, g.speed == 0 and g.playing)
 	_music(dt)
 	_t += dt
 	if g.park and _t > 0.08:
 		_places(_t)
 		_t = 0.0
 	for q in _voice:
-		q.vol = move_toward(q.vol, q.want, dt * 2.2)
+		q.vol = move_toward(q.vol, q.want, dt * (2.2 if q.want > 0.0 or not _full else 5.0))
 		var p: AudioStreamPlayer2D = q.p
 		if q.vol <= 0.004:
 			if p.playing: p.stop()
@@ -145,9 +164,17 @@ func _places(dt: float) -> void: # what goes on at the rides on screen
 		_knock = randf_range(1.2, 2.8)
 		at("dig", d.middle(), -9.0, randf_range(0.85, 1.1))
 	if g.riding and g._seat and is_instance_valid(g._seat) and g._seat.fake: _train(g._seat, l, now)
-	l.sort_custom(func(a: Array, b: Array) -> bool: return a[2] > b[2])
+	_share_out(l, sfx * _back())
+## Who gets a voice. l: [key, sound, how loud, where, pitch, nobody sits in it].
+## What counts is how loud it is, whether anybody sits in it, and whether it sounds already.
+func _share_out(l: Array, all: float) -> void:
+	var sounds := {}
+	for q in _voice: if q.want > 0.0: sounds[q.key] = true
+	for q in l: q.append(q[2] * (EMPTY if q.size() > 5 and q[5] else 1.0) * (STAYS if sounds.has(q[0]) else 1.0))
+	l.sort_custom(func(a: Array, b: Array) -> bool: return a[-1] > b[-1])
 	# keep the players that already have the right sound, give the free ones to the newcomers
-	l = l.slice(0, VOICES)
+	l = l.slice(0, VOICES if _in < 0.5 else BESIDE)
+	_full = false
 	var wanted := {}
 	for q in l: wanted[q[0]] = q
 	for q in _voice:
@@ -161,22 +188,27 @@ func _places(dt: float) -> void: # what goes on at the rides on screen
 				if o.key == "" or (o.want <= 0.0 and o.vol < 0.03):
 					mine = o
 					break
-			if mine.is_empty(): continue
+			if mine.is_empty():
+				_full = true
+				continue
 			mine.key = q[0]
 			mine.vol = 0.0
 			mine.p.stream = _wav(q[1])
 			if mine.p.stream == null: continue
 			mine.p.volume_db = -80.0
 			mine.p.play(randf() * mine.p.stream.get_length() if q[1] != "a_organ" else 0.0)
-		mine.want = q[2] * sfx
+		mine.want = q[2] * all
 		mine.p.position = _spot(q[3])
 		mine.p.pitch_scale = clampf(q[4], 0.4, 2.2)
 		if q[1] == "a_organ": _duck = minf(_duck, clampf(1.0 - (q[2] - 0.05) * 6.0, 0.06, 1.0)) # never two tunes at once
 
+## How loud everything else is while our own train roars.
+func _back() -> float: return 1.0 - _in * 0.25 - _ride.rush * 0.45
 func _train(v: RideView, l: Array, now: float) -> void:
 	var c := v.cars
 	var kind: String = v.r.key
 	var wet: bool = v.r.def.has("wet")
+	var ours := c._train(g.view.real.no) if g.view.real and g.view.real.seat == v else -1
 	for i in c.where.size():
 		var x := c.where[i]
 		var s := c.speed[i]
@@ -185,13 +217,18 @@ func _train(v: RideView, l: Array, now: float) -> void:
 		if h < 0.04: continue
 		var steep := x.basis.x.y
 		var id := "%d.%d" % [v.r.id, i]
-		if steep > 0.12 and s < 2.6 and not v.r.def.has("power"): l.append([id + "u", "lift", h * 0.34, x.origin, 0.75 + s * 0.16])
-		elif wet: l.append([id, "stream", h * clampf(0.16 + s * 0.05, 0.0, 0.7), x.origin, 0.7 + s * 0.05])
-		elif kind in ["timber", "mine"]: l.append([id, "wood", h * clampf(s * 0.09, 0.0, 0.85), x.origin, 0.55 + s * 0.075])
-		else: l.append([id, "steel", h * clampf(s * 0.07, 0.0, 0.7), x.origin, 0.5 + s * 0.08])
-		if steep < -0.42 and s > 3.0 and now > _wild.get(id, 0.0) and (v.fake or _anybody(v.r, i)): # down they go
+		var full := v.fake or _anybody(v.r, i)
+		if steep < -0.42 and s > 3.0 and now > _wild.get(id, 0.0) and full: # down they go
 			_wild[id] = now + randf_range(3.0, 5.0)
-			at("scream", x.origin, -3.0 + minf(4.0, v.r.thrill * 0.5), randf_range(0.94, 1.12))
+			if i == ours and _in > 0.5: _ride.once("scream%d" % (randi() % 3 + 1), 0.55, randf_range(0.94, 1.12)) # those behind us
+			else: at("scream", x.origin, -3.0 + minf(4.0, v.r.thrill * 0.5) + _db(_back()), randf_range(0.94, 1.12))
+		if i == ours: h *= 1.0 - _in # we hear it from inside, see aboard.gd
+		if h < 0.04: continue
+		if steep > 0.12 and s < 2.6 and not v.r.def.has("power"): l.append([id + "u", "lift", h * 0.42, x.origin, pow(s / 1.25, 0.9), not full])
+		elif wet: l.append([id, "stream", h * clampf(0.16 + s * 0.05, 0.0, 0.7), x.origin, 0.7 + s * 0.05, not full])
+		elif kind in ["timber", "mine"]: l.append([id, "wood", h * clampf(s * 0.09, 0.0, 0.85), x.origin, 0.55 + s * 0.075, not full])
+		elif kind == "karts": l.append([id, "motor", h * clampf(0.12 + s * 0.07, 0.0, 0.5), x.origin, 0.62 + s * 0.42, not full])
+		else: l.append([id, "steel", h * clampf(s * 0.07, 0.0, 0.7), x.origin, 0.5 + s * 0.08, not full])
 	if kind == "rail": # it whistles as it leaves
 		var out := 0
 		for q in v.r.cars: if q.s == "go": out += 1
@@ -221,22 +258,19 @@ func _everywhere(dt: float) -> void:
 		_count = 0.6
 		_near = 0
 		var reach := (minf(g.view.win.x, g.view.win.y) / g.view.px) / g.view.tile * 0.9
-		var f := g.view.focus if not g.riding else g.view.cam.global_position
+		var f := g.view.focus if _in < 0.5 else g.view.cam.global_position
 		for q in g.park.crowd.people: if absf(q.to.x - f.x) + absf(q.to.z - f.z) < reach * 1.3: _near += 1
-	var close := clampf(g.view.tile / 40.0, 0.25, 1.1) if not g.riding else 0.5
+	var close := lerpf(clampf(g.view.tile / 40.0, 0.25, 1.1), 0.5 * (1.0 - 0.7 * _ride.rush), _in)
 	var many := clampf(sqrt(_near / 90.0), 0.0, 1.15)
 	var dark := g.world.dark
 	var wet := clampf(g.park.rain * 0.1, 0.0, 1.0)
-	var want := { hum = many * 0.42 * close, birds = (1.0 - dark) * (1.0 - wet) * (0.30 - many * 0.16), crickets = dark * (1.0 - wet) * 0.22, rain = wet * 0.5, wind = 0.0 }
-	if g.view.real: want.wind = pow(clampf((g.view.real._pace - 1.2) / 13.0, 0.0, 1.0), 1.3) * 0.75
+	var want := { hum = many * 0.42 * close, birds = (1.0 - dark) * (1.0 - wet) * (0.30 - many * 0.16), crickets = dark * (1.0 - wet) * 0.22, rain = wet * 0.5 }
+	if _in > 0.0: want.birds *= 1.0 - 0.8 * _ride.rush
 	if g.speed == 0 and g.playing: want.hum *= 0.25
 	for n in want:
 		var p: AudioStreamPlayer = _air[n]
 		if p.stream == null: continue
-		var v := move_toward(float(p.get_meta("vol")), want[n] * sfx, dt * (0.35 if n != "wind" else 1.2))
-		if n == "wind" and g.view.real:
-			var tone := snappedf(0.75 + want.wind * 0.8, 0.05)
-			if tone != p.pitch_scale: p.pitch_scale = tone
+		var v := move_toward(float(p.get_meta("vol")), want[n] * sfx, dt * 0.35)
 		p.set_meta("vol", v)
 		if v < 0.003:
 			if p.playing: p.stop()
@@ -250,6 +284,12 @@ func _everywhere(dt: float) -> void:
 		if many > 0.15 and g.speed > 0 and not all.is_empty(): # the count may still be that of the park before, and a new park has nobody
 			var q: Guest = all[randi() % all.size()]
 			if q.kind == "" and q.joy > 62.0: at("laugh" if randf() < 0.75 else "cheer", q.from, -13.0, randf_range(0.85, 1.3))
+
+## How loud all of it is, for those who measure (dev_board.gd).
+func heard() -> Dictionary:
+	var o := _ride.levels()
+	o.others = _voice.map(func(q: Dictionary) -> float: return snappedf(q.vol, 0.01))
+	return o
 
 # ---- music
 func _music(dt: float) -> void:
@@ -269,7 +309,7 @@ func _music(dt: float) -> void:
 			_swap("")
 	for p in [_tune, _old]:
 		if p == null: continue
-		var aim: float = (v * 0.5 * _duck * (0.55 if g.riding else 1.0)) if p == _tune else 0.0
+		var aim: float = (v * 0.5 * _duck * (1.0 - _in * 0.45 - _ride.rush * 0.25)) if p == _tune else 0.0
 		var x: float = move_toward(p.get_meta("vol"), aim, dt * (0.5 if p == _tune else 0.28))
 		p.set_meta("vol", x)
 		_loud(p, x)

@@ -245,3 +245,16 @@ func gleam(i: int) -> Color:
 	return Color(c.r, c.g * lerpf(c.g, 1.0, 0.5), c.b * lerpf(c.b, 1.0, 0.5)) * (0.62 / (1.0 + pow((s - _dist[j]) / 0.36, 2.0))) + Color(0.04, 0.045, 0.06)
 ## How far along the line that seat is, and how fast its train goes.
 func pace(i: int) -> Vector2: var t := _train(i); return Vector2(_last[t], speed[t])
+var _jobs := PackedByteArray()       # what each piece does to a train
+## What the track does just now to the train of this seat: 1 a chain pulls it, 2 brakes, 3 a booster, 4 a station, 5 holding brakes, 6 white water, 0 it rolls. The same sum as in Physics.run().
+func job(i: int) -> int:
+	if not _ok: return 0
+	if _jobs.size() != r.list.size():
+		_jobs.resize(r.list.size())
+		for q in r.list.size(): _jobs[q] = { stn = 4, brk = 2, bst = 3, blk = 5, churn = 6 }.get(Track.piece(r.list[q]).word, 1 if Track.chained(r.list[q]) else 0)
+	var o := 0
+	var s := _last[_train(i)]
+	for c in _cars:
+		var j := _jobs[r.line.who[clampi(_dist.bsearch(fposmod(s - c * _gap, _total)) - 1, 0, _dist.size() - 1)]]
+		if j == 1 or j == 2 or j == 3 or j == 5 or c == 0: o = j
+	return o

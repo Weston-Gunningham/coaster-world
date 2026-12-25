@@ -74,14 +74,24 @@ func same(was: Dictionary, now: Dictionary, what: String) -> void:
 	for k: String in was:
 		if now.has(k) and str(now[k]) != str(was[k]): ok(false, "%s: %s was %s, now it is %s" % [what, k, str(was[k]).left(90), str(now[k]).left(90)])
 		elif not now.has(k) and not k.begins_with("land"): ok(false, "%s: %s is gone" % [what, k])
+var patchy := 0                      # so many pictures with patches
 func ready_now(what: String) -> void:
 	var from := Time.get_ticks_msec()
-	while not g.view.real.ready_ and Time.get_ticks_msec() - from < 20000: await process_frame
-	ok(g.view.real.ready_, what + " is not ready after 20 seconds")
+	var patches := 0
+	while (g.view.real == null or not g.view.real.ready_ or g.view.cam.cull_mask == Real.PATCH) and Time.get_ticks_msec() - from < 20000:
+		await process_frame
+		var R := g.view.real
+		if R == null or g.view.cam.cull_mask != Real.PATCH: continue
+		patches += 1
+		R._waits = 99.0 # as on a computer that needs half a minute for them
+		ok(R.shut >= 1.0, what + ": one sees the patches")
+	patchy = maxi(patchy, patches)
+	ok(g.view.real != null and g.view.real.ready_, what + " is not ready after 20 seconds")
+	ok(g.still.held or g.view.real.shut <= 0.0, what + ": nothing covers what is not ready")
 func nodes() -> int: return int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))
 func things() -> int: return int(Performance.get_monitor(Performance.OBJECT_COUNT))
 
-# ---- the very first ride: what all of them need is made behind the cover
+# ---- the very first ride: what all of them need is made while the park goes on
 func first() -> int:
 	at = "the first ride"
 	var v: RideView = g.world.rides.values()[0]
@@ -90,7 +100,7 @@ func first() -> int:
 	g.ride_along(v)
 	ok(g.riding and g.view.real == null and not Real.on, "all of it was made at once")
 	await nap(1)
-	ok(g.hud.seat_bar._dark, "nothing covers the park")
+	ok(g.view.real == null and not g.still.held and g.view.screen.material == was.screen, "the park has gone before there is anything else to see")
 	g.stop_riding()
 	await nap(2)
 	ok(not g.riding and g.view.real == null and g.hud.seat_bar == null, "one cannot get off yet")
@@ -107,6 +117,7 @@ func first() -> int:
 	ok(g.view.real != null and g.view.real.seat == v and Real.prepared() == 1.0, "it never begins")
 	ok(Real.sheets().stuff.get_layers() == Real.PATTERNS and Real.sheets().bumps.get_layers() == Real.PATTERNS and Real.sheets().size() == 4, "surfaces are missing: %s" % str(Real.sheets().keys()))
 	await ready_now("the picture")
+	ok(patchy > 5, "only %d pictures with patches" % patchy)
 	g.stop_riding()
 	await nap(6)
 	return 3
@@ -133,7 +144,7 @@ func alone() -> int:
 		ok(g.speed == 1, "time goes at speed %d while we ride" % g.speed)
 		var early := false
 		var from := Time.get_ticks_msec()
-		while g.view.real.shut > 0.5 and Time.get_ticks_msec() - from < 25000:
+		while (g.view.real == null or g.view.real.shut > 0.5) and Time.get_ticks_msec() - from < 25000:
 			await process_frame
 			early = early or moves.call(r)
 		ok(not early, "it leaves while we sit down")
@@ -190,14 +201,24 @@ func rides(only: String) -> int:
 		var count := []
 		for turn in (3 if n % 5 == 0 or only != "" else 1): # what is made once and kept does not count
 			g.ride_along(v)
-			ok(g.riding and g.view.real != null, "nobody sits")
+			ok(g.riding and g.view.real == null, "the park is gone before its last picture was kept")
+			for i in 6: if g.view.real == null: await process_frame
+			ok(g.view.real != null and g.still.held, "nobody sits")
 			await ready_now("the picture")
 			await nap(12)
 			ok(v.sharp, "our ride still looks like a toy")
 			ok(g.view.real.numbers().size() > 0, "nothing on the dial")
+			ok(g.view.real.shut < 1.0, "the picture of the park stays for ever")
+			while g.view.real.shut > 0.0: await process_frame
 			g.next_seat()
 			await nap(4)
-			g.stop_riding()
+			ok(not g.still.held and g.still._copy.size.x < 9, "the old picture is still in memory")
+			if turn % 2 == 0: g.get_off()
+			else: g.stop_riding()
+			for i in 6: if g.riding: await process_frame
+			ok(not g.riding and g.still.held == (turn % 2 == 0), "getting off is not soft")
+			for i in 200: if g.still.held: await process_frame
+			ok(not g.still.held, "the picture from the seat stays")
 			await nap(6)
 			ok(not Real.on and g.view.real == null and g.world.real == null, "we have not got off")
 			ok(not v.sharp and v.inside == null and v._plain.is_empty(), "the ride has not turned back into a toy")

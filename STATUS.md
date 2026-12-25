@@ -1,10 +1,19 @@
-# Status on 2026-12-24
+# Status on 2026-12-25
 
 The game is live at https://coaster-world.onrender.com. It plays from the first field to a world franchise, in a browser and as a Windows program, and parks are shared by link through the site. What is committed to `main` is online, what is not committed is not.
 
 Shared parks are kept in a free database on Render. **It ends on 2027-01-22.** After that day sharing still works, but the site forgets parks whenever it sleeps, until it has another database. [ONLINE](ONLINE.md) has the ways on.
 
 ## Newest work
+
+Published on 2026-12-25:
+
+- **No dark screen any more when you sit down in a ride or get off.** The last picture of the park stays until the view from the seat is complete, then one melts into the other.
+- **A ride sounds as fast as it goes.** The wheels growl and roar, the gaps between the rails knock, wind comes in with speed, tunnels echo, and brakes hiss. On a lift the chain clanks tooth by tooth, and one hears it take hold and let go. Wood, steel, karts and boats each sound different.
+- **The train you sit in comes first.** It has sounds of its own that nothing else can take away. Then come trains with people in them, then empty ones. The faster you go, the further everything else steps back.
+- **Sitting down and the sound of a lap can be measured.** See [RIDE-VIEW](RIDE-VIEW.md#measuring-it).
+
+## The update before
 
 Wishes of the owner after playing:
 
@@ -31,7 +40,32 @@ Mistakes, found by playing and while looking into them:
 
 ## Checked
 
-Everything in the first table was run on the code and the builds of this version.
+### The newest work
+
+On this laptop, while other programs kept it busy. So times are longer than usual, and only big differences count.
+
+| What | Before | Now |
+|---|---|---|
+| Sitting down for the first time, in the browser build | 43 dark pictures over 11.5 seconds, two hard jumps | None dark, no hard jump, also at phone size. The wait itself is not known to be shorter: 5 to 20 seconds, by how busy the laptop was |
+| The ride standing still once one sits, browser build | In 5 of 9 runs, for 0.7 to 6.4 seconds. The version before does it too, 4.5 seconds in the one run looked at | In none of 5 runs. Longest picture 0.3 seconds. The paints for riders, steam and painted cars were learned only when the first guests got in |
+| Sitting down and getting off twice, every picture looked at (`board:looper:look`) | 51 and 20 dark pictures, biggest jump 0.41 of the whole range | None dark, biggest jump 0.06 |
+| From the click to the seat, old and new in turns | 5.2 and 3.3 seconds, later 1.4 and 3.5 | 4.2 and 3.3 seconds, later 1.3 and 1.4 |
+| Loudness from the seat, on the lift and at 55 to 80 km/h | -32 and -24 dB, deep part -56 and -44 dB | -25 and -17 dB, deep part -32 and -24 dB |
+| Too loud for the loudspeaker | Not measured | Never on four coasters and in the browser. Loudest moment 0.84 of what fits |
+| A tunnel | No sound of its own | It echoes inside and stops right behind it |
+
+| What else | Result |
+|---|---|
+| Who is heard, and four rides from the seat (`./t.sh sound`) | All good. Eight empty trains fill the six voices, three with people in them always get one, and no voice changes hands for nothing |
+| Sitting on every ride and getting off again (`./t.sh seat`, all three parts) | All good, 63 things tried |
+| Server, page and real copies of the game (`npm test`) | 80 tests: 79 passed, none failed, 1 skipped because it needs a real Postgres database |
+| Two testers that tap everything at random for a minute | No mistakes: 4,726 taps, 126 saves compared with the park |
+| Every shader on the graphics chip (`./chk.sh paints`) | All 30 |
+| Finished browser build, 1280 x 720 and phone size, and finished Windows program: sitting down in a coaster | None dark, no mistakes |
+
+### The update before
+
+Everything in the first table was run on the code and the builds of that version.
 
 | What | Result |
 |---|---|
@@ -57,6 +91,7 @@ Everything in the first table was run on the code and the builds of this version
 | The version before saves a park in a browser, then the site gets this version | The files are the same, byte for byte, and **Continue** shows everything standing. **Make it flat** leaves the hilly park beside the flat one |
 | A page of the version before stays open beside this one and saves over it, also after it slept. One game, and two | Every game comes back as it was left, and what the old page had is kept beside it. While both are open, this version stops writing and says why |
 | A park is shared on the server of the version before, and that server gets this version | The link opens the park as it was, for its owner and for a guest. The page that is still open goes on alone. What is built there is in the shared park after **Continue** |
+| The live site with this version, as a new player at phone size, on 2026-12-24 | No mistakes in the browser or in the log on Render: a coaster with its queue line, finished early, a seat on it, a lake under construction. Two phones build in one shared park and each sees what the other does. **Continue** at the plain address leads back into it |
 | **Ride it** in a browser on this laptop, 1280 x 720 | 21 thousandths of a second for each picture on the graphics chip with the simplest look, 28 with the next one |
 | Browser at phone size with touches from a script | No mistakes: a coaster finished early, a lake, unfinished tracks, turning the phone, two phones in one park, two tabs of which one sleeps, a dropped connection to the browser's store, a game that stops. New parks run at 60 pictures a second. The first screen comes after 6 to 14 seconds on this laptop |
 

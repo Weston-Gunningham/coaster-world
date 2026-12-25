@@ -22,6 +22,7 @@ var riding := false               # sitting on a ride
 var following: Guest = null
 var opts := {}
 var _shown: Park = null
+var still := Still.new()           # the last picture, while the next one is made
 var _rain := ColorRect.new()
 var _rain_mat := ShaderMaterial.new()
 var _second := 0.0
@@ -48,6 +49,7 @@ func _ready() -> void:
 	add_child(view)
 	add_child(back)
 	back.add_child(view.screen)
+	back.add_child(still.setup(view))
 	_rain_mat.shader = Paints.of("rain")
 	_rain.material = _rain_mat
 	_rain.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -490,7 +492,7 @@ func drop_tool(show := true) -> void:
 	hud.floats.notes = []
 	hud._goal_key = ""
 func cancel() -> void: # Esc, or the right button
-	if riding: stop_riding()
+	if riding: get_off()
 	elif hud.modal: hud.shut_modal()
 	elif tool:
 		if not tool.back(): drop_tool()
@@ -504,6 +506,8 @@ func ride_along(v: RideView) -> void:
 	_let_go()
 	_seat = v
 	riding = true
+	_leaves = false
+	still.drop()
 	if view.real: _give_back()
 	v.r.hold = true
 	if speed != 1 and (speed == 0 or net.alone()): # nobody rides while time stands still, or four times as fast
@@ -512,16 +516,22 @@ func ride_along(v: RideView) -> void:
 	_sit()
 	hud.riding_bar(true)
 	sound.play("open")
-func _sit() -> void: # before the first ride of a visit some things have to be made, a little in every picture, behind the cover
-	if not Real.prepare(24.0): return
+func _sit() -> void: # before the first ride of a visit some things have to be made, a little in every picture, and the park goes on meanwhile. Then its last picture stays until there is something to see from the seat
+	if not Real.prepare(40.0) or not still.take(): return
 	view.real = Real.new().setup(self)
 	world.real = view.real
 	view.world.add_child(view.real)
 	view.real.sit(_seat)
 func sits(v: RideView) -> void: _seat = v
+var _leaves := false              # we get off as soon as the last picture from the seat is kept
+func get_off() -> void:
+	if riding and view.real and view.real.shut <= 0.0: _leaves = true
+	else: stop_riding()
 func stop_riding() -> void:
 	_let_go()
 	riding = false
+	_leaves = false
+	still.melt()
 	if is_instance_valid(_seat): _seat.r.hold = false
 	_seat = null
 	if _time_was >= 0 and speed == 1: set_speed(_time_was)
@@ -590,6 +600,7 @@ func _camera(dt: float) -> void:
 	if k != Vector2.ZERO: pan(k.normalized() * dt * minf(view.win.x, view.win.y) * 0.9)
 	if riding and not (_seat and is_instance_valid(_seat)): stop_riding()
 	if riding and view.real == null: _sit()
+	elif _leaves and still.take(): stop_riding()
 func _typing() -> bool: return get_viewport().gui_get_focus_owner() is LineEdit
 
 # ================================================================ fingers, mouse, keys
@@ -867,6 +878,7 @@ func _process(delta: float) -> void:
 		else: world.nights = true
 		world.frame(dt)
 	view.step(dt)
+	still.frame(dt)
 	Prof.lap("camera")
 	if not _hold.is_empty():
 		view.pan((_hold[0] as Vector2) - view.to_screen(_hold[1]))
@@ -893,9 +905,10 @@ func doing() -> String:
 func _wet(dt: float) -> void:
 	var want := clampf(park.rain * 0.1, 0.0, 1.0) if park else 0.0
 	_wetness = move_toward(_wetness, want, dt * 0.4)
-	_rain.visible = _wetness > 0.01 and not riding
+	var over := 1.0 if view.real == null else (still.modulate.a if still.held else 0.0) # a seat has its own rain
+	_rain.visible = _wetness * over > 0.01
 	if _rain.visible:
-		_rain_mat.set_shader_parameter("amount", _wetness)
+		_rain_mat.set_shader_parameter("amount", _wetness * over)
 		_rain_mat.set_shader_parameter("t", fmod(Time.get_ticks_msec() / 1000.0, 1000.0))
 var _wetness := 0.0
 var _real := 0.0

@@ -40,6 +40,12 @@ func _run() -> void: # pictures are parted by /, and put side by side in one she
 			if s.begins_with("frames"): # frames:3 measures for three seconds how long a picture takes
 				await _frames(float(s.get_slice(":", 1)))
 				continue
+			if s.begins_with("board:"): # board:looper, board:looper:look, board:looper::6, see dev_board.gd
+				await DevBoard.run(g, s.get_slice(":", 1), s.get_slice(":", 2) if s.get_slice_count(":") > 2 else "", float(s.get_slice(":", 3)) if s.get_slice_count(":") > 3 else 2.0)
+				continue
+			if s.begins_with("lap:"): # lap:looper:40:name, the sound of a lap. lap:mine:20:name:in:-0.02 begins there, see at:
+				await DevBoard.lap(g, s.get_slice(":", 1), float(s.get_slice(":", 2)), s.get_slice(":", 3), _step.bind("at:" + ":".join(s.split(":").slice(4))) if s.get_slice_count(":") > 4 else Callable())
+				continue
 			if s.begins_with("hear:"):
 				await _hear(s.get_slice(":", 1), float(s.get_slice(":", 2)))
 				continue

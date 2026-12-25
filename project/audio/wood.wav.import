@@ -13,7 +13,7 @@ dest_files=["res://.godot/imported/wood.wav-82cc0fcd8cc43f787b3d41459128ca0f.sam
 [params]
 
 force/8_bit=false
-force/mono=true
+force/mono=false
 force/max_rate=false
 force/max_rate_hz=44100
 edit/trim=false

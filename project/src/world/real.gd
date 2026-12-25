@@ -2,7 +2,7 @@ class_name Real
 extends Node3D
 ## The picture from a seat. From above the park is a toy. From a seat it is a place: sun, clouds and haze, surfaces one could touch, trees with leaves,
 ## people with arms and legs, water that mirrors. Sitting down gives everything other paint and finer shapes, getting off gives it back: see _put().
-## Only what is near is made, in slices, nearest first: work(). While there is nothing to see yet, "Hold on tight!" covers the picture.
+## Only what is near is made, in slices, nearest first: work(). Until all of it can be seen, the last picture of the park stays in front: see still.gd.
 
 const CELL := 256                    # one surface in art/heights.pic
 const BOX := 128                     # so many tiles round the ride know about lamps, shade and grass
@@ -30,7 +30,9 @@ var folk: Bystanders = null
 var drops: Drops = null
 var lens := ShaderMaterial.new()
 var sky := MeshInstance3D.new()
-var shut := 1.0                      # how dark the cover is
+var shut := 1.0                      # how much of the park's last picture is still in front of ours
+var _calm := 0                       # so many pictures were drawn behind it since all is there
+var _waits := 0.0                    # how long we have waited. A picture that takes long counts for half a second at most, for nothing gets ready meanwhile
 var ready_ := false                  # what is near is there
 var missing := 0                     # so many paints a browser is still learning
 var _paints := 0                     # and so many it was at first
@@ -147,12 +149,12 @@ func leave() -> void:
 	view.scale = 0.0
 	g.fit()
 
-# ---- behind the cover: a patch of every paint
+# ---- behind the picture of the park: a patch of every paint
 ## A browser learns a paint when something is drawn with it for the first time, and until then such things are missing. So everything that can come into sight on the way is drawn
 ## once before we see anything, one paint in every picture, and nothing else meanwhile.
 const PATCH := 1 << 19               # the layer they are on
 static var _learned := {}            # how the light was -> true
-var _patches := []                   # [material, as copies, throws a shadow]
+var _patches := []                   # [material, how, throws a shadow]. How: 0 one shape, 1 copies, 2 copies that have colours or numbers of their own
 var _patch: GeometryInstance3D = null
 func _list_paints(cloud: Material) -> void:
 	var key := "%s %s" % [_two, way.shade > 0.0]
@@ -160,8 +162,8 @@ func _list_paints(cloud: Material) -> void:
 	if _learned.has(key): return
 	_learned[key] = true
 	var m := world.mats
-	for q: Array in [[cloud, true, false], [drops._rain.material_override, true, false], [drops._spray[0].material_override, true, false], [drops._glow.material_override, true, false], [m.flow, false, false],
-		[m.water, false, false], [green.lawn, true, false], [world.folk.mat, true, true], [m.rider, true, true], [green.near, true, true], [_sky, false, false], [m.ground, false, true], [m.solid, false, true], [m.solid, true, true]]:
+	for q: Array in [[cloud, 2, false], [drops._rain.material_override, 1, false], [drops._spray[0].material_override, 1, false], [drops._glow.material_override, 1, false], [m.flow, 0, false],
+		[m.water, 0, false], [green.lawn, 1, false], [world.folk.mat, 1, true], [m.rider, 2, true], [green.near, 1, true], [_sky, 0, false], [m.ground, 0, true], [m.solid, 0, true], [m.solid, 1, true], [m.solid, 2, true]]:
 		_patches.append(q)
 	_put(view.cam, "cull_mask", PATCH)
 func _next_paint() -> void:
@@ -173,12 +175,15 @@ func _next_paint() -> void:
 	var q: Array = _patches.pop_back()
 	var k := Kit.new()
 	k.paint("#ffffff").box(Vector3.ZERO, Vector3.ONE * 0.02)
-	if q[1]:
+	if q[1] > 0:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = q[1] > 1
+		mm.use_custom_data = q[1] > 1
 		mm.mesh = k.mesh()
 		mm.instance_count = 1
 		mm.set_instance_transform(0, Transform3D.IDENTITY)
+		if q[1] > 1: mm.set_instance_color(0, Color.WHITE)
 		_patch = MultiMeshInstance3D.new()
 		_patch.multimesh = mm
 	else:
@@ -191,7 +196,7 @@ func _next_paint() -> void:
 	_patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if q[2] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	view.cam.add_child(_patch)
 
-## How much of all that is near is there, for the cover.
+## How much of all that is near is there, for "Hold on tight!".
 func progress() -> float:
 	var all := 20.0 + _paints * 2.0
 	var there := (6.0 if seat.sharp else 0.0) + 14.0 - _patches.size() + (_paints - missing) * 2.0
@@ -582,7 +587,7 @@ func _watch(dt: float) -> void:
 		if _good >= 5 and level + 1 < mini(_most, LEVELS.size()):
 			_good = 0
 			if way.shade > 0.0: _step(level + 1)
-			else: g.set_.real_was = 1 # shadows need other paints, and those are learned behind the cover: next time
+			else: g.set_.real_was = 1 # shadows need other paints, and those are learned before we see anything: next time
 	else: _good = 0
 func _step(to: int) -> void:
 	level = to
@@ -678,8 +683,9 @@ func aim(dt: float) -> void:
 		if view.cam.cull_mask == PATCH: _next_paint()
 		missing = Paints.missing() + _patches.size() + (1 if _patch else 0)
 		_paints = maxi(_paints, missing)
-		if (ready_ and missing == 0) or _time > (6.0 if missing == 0 else 15.0): shut = maxf(0.0, shut - dt * 2.2)
-	lens.set_shader_parameter("shut", smoothstep(0.0, 1.0, shut))
+		_waits += minf(dt, 0.5)
+		if view.cam.cull_mask != PATCH and (ready_ and missing == 0 or _waits > (6.0 if missing == 0 else 15.0)): _calm += 1 # while patches are drawn there is nothing else to see, however long it takes
+		if _calm > 8 or (_calm > 2 and dt < 0.06) or shut < 1.0: shut = maxf(0.0, shut - minf(dt, 0.05) * 2.2) # the first ones take longer, and nobody should see that
 	_glare()
 ## The little engines blow steam.
 const CHIMNEY := { ore = Vector3(0.20, 0.375, 0), puffer = Vector3(0.285, 0.41, 0) }
