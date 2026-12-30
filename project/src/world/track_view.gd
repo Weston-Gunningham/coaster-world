@@ -24,6 +24,9 @@ var _pos: PackedVector3Array; var _tan: PackedVector3Array; var _up: PackedVecto
 var _cars := 1; var _gap := 0.0; var _seats: Array[Transform3D] = []; var _spare := 0; var _spin := 0.0; var _wet := false; var _under := false
 var _clock := -INF
 var _worn := PackedInt64Array()      # what each seat shows: 0 nobody, otherwise who it is and what the arms do
+var _with := {}                      # seats of other players who ride along -> what they look like, see Others
+var _places := {}                    # who of them -> their seat
+var _with_n := 0                     # one more whenever that changes
 var _stood := PackedInt64Array()     # who sat in a train when it was last put in its place standing still. 0 it moves, -1 it is not there
 var _bits: Array[MeshInstance3D] = []
 var _made := 0
@@ -142,7 +145,7 @@ func frame(clock: float) -> void:
 			moved = true
 			continue
 		if v == 0.0 and not _wet and not fake: # it stands. Nothing to do as long as the same people sit in it
-			var mark := 7
+			var mark := 7 + _with_n
 			for g: Guest in on: mark = mark * 31 + (g.look + 2 if g.mode == Guest.RIDE else 1)
 			if mark == _stood[i]: continue
 			_stood[i] = mark
@@ -159,6 +162,7 @@ func frame(clock: float) -> void:
 				n += 1; g += 1; var who := -1
 				if fake: who = n * 7919 + 13 if c >= _spare else -1
 				elif g >= 0 and g < on.size(): var p: Guest = on[g]; if p.mode == Guest.RIDE: who = p.look
+				if _with.has(n): who = _with[n]
 				if n == me: who = -1
 				if who < 0:
 					if _worn[n] != 0: _worn[n] = 0; riders.set_instance_transform(n, AWAY); moved = true
@@ -208,6 +212,51 @@ func plainer(base: MeshInstance3D) -> void:
 	for mi in _fine: mi.queue_free()
 	_fine.clear(); _maker = null; me = -1; _wish = -1; base.visible = true
 	if _stream: _stream.visible = true
+## Other players ride along: [who, the seat they have chosen, what they look like]. Whoever rides with us sits beside us.
+func take_along(l: Array) -> void:
+	var o := {}
+	var places := {}
+	if lead and not where.is_empty() and not _seats.is_empty():
+		for q: Array in l:
+			var n := _seat_for(q[1], o)
+			if n < 0: continue
+			o[n] = q[2]
+			places[q[0]] = n
+	_places = places
+	if o == _with: return
+	_with = o
+	_with_n += 1
+	again()
+func _seat_for(no: int, taken: Dictionary) -> int:
+	var per := _seats.size()
+	var first := _spare if _spare < _cars else 0
+	var t := 0
+	var c := 0
+	if me >= 0:
+		t = me / (_cars * per)
+		c = me / per % _cars
+		if per > 1 and not taken.has(me ^ 1) and (me ^ 1) % per < per and (me ^ 1) / per == me / per: return me ^ 1
+	else:
+		var rows := maxi(1, chairs() / where.size())
+		t = no / rows % where.size()
+		for i in where.size():
+			if _stood[t] != -1: break
+			t = (t + 1) % where.size()
+		c = [first, _cars - 1, (first + _cars) / 2][no % rows]
+	for i in _cars: # the nearest car that has a seat
+		for k: int in [c + i, c - i]:
+			if k < first or k >= _cars: continue
+			for j in per:
+				var n := (t * _cars + k) * per + j
+				if n != me and not taken.has(n): return n
+	return -1
+## Where another player sits, a little above their head.
+func friend_at(id: int) -> Vector3:
+	if where.is_empty(): return global_position
+	var n: int = _places.get(id, 0)
+	var t := clampi(n / maxi(1, _cars * _seats.size()), 0, where.size() - 1)
+	var x := place(shown(_last[t]) - (n / maxi(1, _seats.size()) % _cars) * _gap)
+	return x.origin + x.basis.y * (0.55 if not _under else -0.2)
 func chairs() -> int: return where.size() * mini(3, _cars - (_spare if _spare < _cars else 0))
 func chair(i: int) -> Transform3D:
 	if where.is_empty() or _seats.is_empty(): return global_transform

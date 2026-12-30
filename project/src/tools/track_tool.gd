@@ -149,6 +149,9 @@ func _leave() -> void:
 	g.drop_tool()
 	if _mine and g.drafts.has(key): g.kept(key)
 func _html() -> Array: return cols.map(func(c: Color) -> String: return c.to_html(false))
+func work() -> Array: return ["track", key, list.size()]
+func where() -> Vector3: return end().spot() if head and line.has("heads") else Vector3.INF
+func held() -> Dictionary: return { k = "track", r = key, h = [head.x2, head.z2, head.y, head.way], w = " ".join(list), c = _html(), l = flip, o = not _bad } if head else {}
 func end() -> Track.Head: return line.heads[-1] if line.has("heads") else head
 func closed() -> bool: return line.get("closed", false)
 

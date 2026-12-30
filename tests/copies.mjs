@@ -30,9 +30,13 @@ export class Copy {
     this.p.stderr.on('data', read);
     this.gone = new Promise((ok) => this.p.on('exit', ok));
   }
-  async line() { if (!this.out.length) await new Promise((ok, bad) => { this.wants.push(ok); setTimeout(() => bad(new Error(`${this.role} is silent. ${this.errors.slice(0, 4).join(' | ')}`)), 60000).unref(); }); return this.out.shift(); }
+  /** The next thing it says. Until its first word it is starting, and that takes a minute on a computer without much memory left. */
+  async line() { if (!this.out.length) await new Promise((ok, bad) => { this.wants.push(ok); setTimeout(() => bad(new Error(`${this.role} is silent. ${this.errors.slice(0, 4).join(' | ')}`)), this.up ? 60000 : 180000).unref(); }); this.up = true; return this.out.shift(); }
   async say(...l) { let r; for (const c of l) { fs.appendFileSync(this.file, c + '\n'); r = await this.line(); } return r; }
   async act(d) { return JSON.parse(await this.say('do ' + JSON.stringify(d))); }
+  async others() { return JSON.parse(await this.say('others')); }
+  /** Waits until this copy sees the first of the others like that. */
+  async sees(what, f, ms = 12000) { const t = Date.now(); let s; while (Date.now() - t < ms) { s = await this.others(); if (s.friends.length && f(s.friends[0], s)) return s; await nap(100); } assert.fail(`${this.role}: never saw ${what}: ${JSON.stringify(s)}`); }
   async state() { return JSON.parse(await this.say('state')); }
   async until(what, f, ms = 12000) { const t = Date.now(); let s; while (Date.now() - t < ms) { s = await this.state(); if (f(s)) return s; await nap(120); } assert.fail(`${this.role}: never ${what}: ${JSON.stringify(s)} ${this.errors.slice(0, 4).join(' | ')}`); }
   async quit() { await this.say('quit').catch(() => {}); await Promise.race([this.gone, nap(4000)]); this.kill(); }

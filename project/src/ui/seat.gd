@@ -6,6 +6,7 @@ extends Control
 var g: Game
 var _off: Button
 var _next: Button
+var _with := UI.row(3)               # for the others in a shared park: a wave, a heart, come along
 var _dial := UI.row(8)
 var _shown := []                     # the three numbers
 var _board := Control.new()          # the numbers and the note
@@ -42,7 +43,16 @@ func setup(game: Game) -> SeatBar:
 	_sign.add_child(_cover)
 	_board.draw.connect(_behind)
 	_sign.draw.connect(_wait_a_little)
-	for n: Control in [_board, _sign, _off, _next]: add_child(n)
+	for k: String in ["wave", "heart", "ride"]:
+		var b := UI.button("Come along" if k == "ride" else "", "paper", func() -> void:
+			touched()
+			if k != "ride": g.others.hail(k)
+			elif is_instance_valid(g._seat): g.others.call_to(g._seat.r), Friends.icon(k) if k != "ride" else "", "text")
+		if k != "ride": b.custom_minimum_size.x = 25
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.visible = k != "ride" or not g.net.seeing
+		_with.add_child(b)
+	for n: Control in [_board, _sign, _off, _next, _with]: add_child(n)
 	return self
 
 func _behind() -> void: # what the numbers stand on
@@ -59,6 +69,10 @@ func place(size_: Vector2, safe: Vector4) -> void:
 	for b in [_off, _next]: b.reset_size()
 	_off.position = Vector2(6 + safe.x, size.y - _off.size.y - 6 - safe.w)
 	_next.position = Vector2(size.x - _next.size.x - 6 - safe.z, size.y - _next.size.y - 6 - safe.w)
+	_with.visible = g.others.some()
+	_with.reset_size()
+	_with.position = Vector2(roundf((size.x - _with.size.x) * 0.5), _off.position.y)
+	if _with.position.x < _off.position.x + _off.size.x + 4 or _with.position.x + _with.size.x + 4 > _next.position.x: _with.position = Vector2(size.x - _with.size.x - 6 - safe.z, _off.position.y - _with.size.y - 5)
 	_dial.reset_size()
 	_dial.position = Vector2(roundf((size.x - _dial.size.x) * 0.5), 9 + safe.y)
 	_note.reset_size()
@@ -88,11 +102,11 @@ func _process(dt: float) -> void:
 	_still += dt
 	var a := move_toward(_off.modulate.a, 0.45 if _still > 5.0 and real.shut <= 0.0 else 1.0, dt * 2.0)
 	if a != _off.modulate.a:
-		_off.modulate.a = a
-		_next.modulate.a = a
+		for n: Control in [_off, _next, _with]: n.modulate.a = a
 	_t += dt
 	if _t < 0.15: return
 	_t = 0.0
+	if _with.visible != g.others.some(): place(size, g.hud._safe())
 	var why := "Broken down. A mechanic will come." if g._seat.r.broken else ("Time stands still" if g.speed == 0 else "")
 	if why != _note.text:
 		_note.text = why

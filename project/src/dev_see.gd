@@ -133,6 +133,16 @@ func _hear(name_: String, secs: float) -> void:
 	rec.set_recording_active(false)
 	rec.get_recording().save_to_wav("res://../shots/%s.wav" % name_)
 	print("[heard] %s: song %s, %d people near, %s" % [name_, g.sound._song, g.sound._near, said])
+func _place_at(at: Vector2) -> Array:
+	var p := g.world.ground_at(at * g.hud.k)
+	return [p.x, p.y, p.z]
+func _hand_at(id: int, at: Vector2, more: Dictionary) -> void:
+	more.p = _place_at(at).map(func(v: float) -> int: return roundi(v * 10.0))
+	g.others.heard(id, more)
+static func _oval(t: Vector2i) -> Dictionary:
+	var o := {}
+	for j in range(-3, 4): for i in range(-5, 6): if i * i / 25.0 + j * j / 9.0 <= 1.1: o[Dig.number(t.x + i, t.y + j)] = true
+	return o
 func _step(s: String) -> void:
 	var a := s.split(":")
 	var x := a[1] if a.size() > 1 else ""
@@ -182,6 +192,44 @@ func _step(s: String) -> void:
 			Pages.ParkInfo.tab = 1
 			Pages.ParkInfo.pieces = true
 			g.hud.open(func() -> Page: return Pages.ParkInfo.new())
+		"friend": # friend:Robin:120:90, somebody else in the park, whose hand is at this place of the picture. More steps below
+			g.net.state = "on"
+			g.net._me = 0
+			var l: Array = g.net.people if not g.net.people.is_empty() else [{ id = 0, name = "You", me = true, keeper = true, look = false, away = false }]
+			l.append({ id = l.size(), name = x.replace("_", " "), me = false, keeper = false, look = false, away = false })
+			g.net.people = l
+			g.others.who(l)
+			_hand_at(l.size() - 1, Vector2(float(a[2]), float(a[3])) if a.size() > 3 else Vector2(120, 90), { a = ["look"] })
+		"fhand": _hand_at(int(x), Vector2(float(a[2]), float(a[3])), {})
+		"fdoes": g.others.heard(int(x), { a = Array(a.slice(2)) })                                    # fdoes:1:page:Lab
+		"fsay": g.others.hailed({ f = int(x), k = "say", w = "", s = a[2].replace("_", " ") })
+		"fsign": g.others.hailed({ f = int(x), k = a[2] })
+		"fpin": g.others.hailed({ f = int(x), k = "look", p = _place_at(Vector2(float(a[2]), float(a[3]))) })
+		"fride", "fcall": # fride:1:timber sits in it, fcall:1:timber asks us to come along
+			for r: Ride in g.park.rides.values():
+				if r.key != a[2]: continue
+				if a[0] == "fcall": g.others.hailed({ f = int(x), k = "ride", r = r.id })
+				else: g.others.heard(int(x), { a = ["ride", r.id], s = [r.id, int(a[3]) if a.size() > 3 else 0], p = null, t = null })
+				break
+		"fhold": # fhold:1:comet:120:90, holds this ride, track, stall, scenery, lake or path there
+			var p := _place_at(Vector2(float(a[3]), float(a[4])))
+			var t := Vector2i(int(p[0]), int(p[2]))
+			var o := {}
+			if Catalog.TRACKS.has(a[2]):
+				var d: Dictionary = Designs.of(a[2])[0]
+				o = { a = ["tool", "track", a[2], Track.words(d.list).size()], w = " ".join(Track.words(d.list)), t = { k = "track", r = a[2], h = [t.x * 2 + 1, t.y * 2, Land.GROUND * 2 + (7 if Catalog.TRACKS[a[2]].has("under") else 2), 1], c = d.get("cols", []), l = false, o = a.size() < 6 } }
+			elif Catalog.SCENERY.has(a[2]): o = { a = ["tool", "decor", a[2]], t = { k = "decor", r = a[2], x = t.x, y = t.y, z = Land.GROUND, q = 0, s = 0, c = "" } }
+			elif a[2] == "lake": o = { a = ["tool", "dig", "lake"], t = { k = "dig", d = "lake", o = true, r = Dig.rows(Dig.sorted(_oval(t))) } }
+			elif a[2] == "path":
+				var c := []
+				for i in 9: c.append_array([t.x + mini(i, 5), t.y + maxi(0, i - 5), Land.GROUND])
+				o = { a = ["tool", "path"], t = { k = "path", c = c, o = true } }
+			elif a[2] == "plot": o = { a = ["tool", "land", "buy"], t = { k = "plot", p = t.y / Land.PLOT * Land.PN + t.x / Land.PLOT } }
+			else: o = { a = ["tool", "place", a[2]], t = { k = "ride", r = a[2], x = t.x, y = t.y, z = Land.GROUND, q = 0, o = a.size() < 6 } }
+			_hand_at(int(x), Vector2(float(a[3]), float(a[4])), o)
+		"signs": g.hud.friends._signs(true)
+		"together": g.hud.open(Friends.page)
+		"watch": g.others.watch(g.others.friend(int(x)))
 		"shut": g.hud.shut_modal()
 		"slow": Engine.time_scale = float(x) # slow:0.1 ten times slower, to catch what is over in a moment
 		"sweeper": g.hud.open(func() -> Page: return Pages.GuestInfo.new(g.park.crowd.brooms.who[int(x)]))

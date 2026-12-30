@@ -13,7 +13,7 @@ An original theme park game with the look and feel of the classic management gam
 - 20 more rides, 16 stalls, six kinds of path, 56 pieces of scenery in ten sets, four kinds of staff, adverts, loans, an Idea Lab with 44 inventions.
 - Guests have wishes, money, moods and thoughts. Tap one to read them.
 - Six kinds of place. Start with one field, open a second park, and with three good parks you are a franchise.
-- Share a park with a link. Whoever opens it carries on where you left off. Open it at the same time and you build together.
+- Share a park with a link. Whoever opens it carries on where you left off. Open it at the same time and you build together: you see each other's hands, and every coaster while it is being drawn. Wave, point, talk, watch each other, and sit side by side on a ride.
 - A playground without money or waiting.
 
 ## Play it on this computer
@@ -41,6 +41,7 @@ Without a browser: `build/windows/CoasterWorld.exe`. It is one file and needs no
 | Put the tool away | The ✕ button | Esc or right click |
 | Tools | The buttons at the bottom | 1 to 9 and 0 |
 | Stop the clock | The pause button | Space |
+| Say something to the others in a shared park | The speech bubble at the top | T |
 | Hide the menus, full screen | | H, F11 |
 | Designing a track | The piece buttons | Arrows for bends and slopes, Space for the same again, Backspace to undo |
 
@@ -72,7 +73,7 @@ npm run build:windows
 
 | Command | What it does | Takes |
 |---|---|---|
-| `npm test` | The server, the page around the game with several tabs open, the engine's own writing of files while tabs fall asleep, real copies of the game that build one park together, and one that waits for a server to wake up | 1 to 2 minutes |
+| `npm test` | The server, the page around the game with several tabs open, the engine's own writing of files while tabs fall asleep, real copies of the game that build one park together and see what the other one is doing, and one that waits for a server to wake up | 2 minutes, up to 9 on a busy laptop |
 | `./chk.sh` | Compiles every script, and ends with `BAD` when one is wrong | 10 seconds |
 | `./chk.sh paints` | Has the graphics chip compile every shader. Opens a small window | 10 seconds |
 | `node tools/taps.mjs 60 3` | Three testers tap everything at random, park after park, and list every mistake the game reports. With `together` behind it they play in one shared park | 80 seconds |

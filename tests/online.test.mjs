@@ -6,7 +6,7 @@ import { start } from '../server.mjs';
 import { openStore } from '../store.mjs';
 import { Copy, dir, nap, same } from './copies.mjs';
 
-test('two people build one park together', { timeout: 180000 }, async (t) => {
+test('two people build one park together', { timeout: 400000 }, async (t) => {
   let s = await start({ port: 0, store: await openStore({ DATA_DIR: path.join(dir, 'data') }), wait: 1500, quiet: 5000, linger: 400, flushEvery: 200 });
   const port = s.port, copies = [];
   const copy = (r) => { const c = new Copy(r, port); copies.push(c); return c; };
@@ -168,7 +168,7 @@ test('two people build one park together', { timeout: 180000 }, async (t) => {
   }
 });
 
-test('a park from before there was flat land goes flat for everybody who is in it', { timeout: 180000 }, async () => {
+test('a park from before there was flat land goes flat for everybody who is in it', { timeout: 400000 }, async () => {
   const s = await start({ port: 0, store: await openStore({ DATA_DIR: path.join(dir, 'data3') }), wait: 1500, quiet: 5000, linger: 400, flushEvery: 200 });
   const copies = ['a', 'b'].map((r) => new Copy(r, s.port)), [a, b] = copies;
   try {

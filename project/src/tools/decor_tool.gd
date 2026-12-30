@@ -24,9 +24,12 @@ func take(k: String) -> void:
 	def = Catalog.SCENERY[k]
 	col = str(def.cols[0]) if def.has("cols") else ""
 	_mesh()
-func _mesh() -> void:
-	var bit: int = { bench = 1, bin = 2, lamp = 4, planter = 8, speaker = 16 }.get(key, 0)
-	_ghost.mesh = (Props.furniture(bit, false) if bit else Props.make(key, col)).mesh()
+func _mesh() -> void: _ghost.mesh = shape(key, col)
+static func shape(k: String, tint: String) -> ArrayMesh:
+	var bit: int = { bench = 1, bin = 2, lamp = 4, planter = 8, speaker = 16 }.get(k, 0)
+	return (Props.furniture(bit, false) if bit else Props.make(k, tint)).mesh()
+func work() -> Array: return ["decor", key]
+func held() -> Dictionary: return { k = "decor", r = key, c = col, x = _at.x, y = _at.y, z = _at.z, q = _at.q, s = _at.r } if not _at.is_empty() and _ghost.visible else {}
 func begun() -> void:
 	g.world.holder.add_child(_ghost)
 	_ghost.visible = false
@@ -67,19 +70,23 @@ func _side(f: Vector2, cell: int) -> int:
 func _show() -> void:
 	_ghost.visible = not _at.is_empty()
 	if _at.is_empty(): return
-	var at := Vector3(_at.x + 0.5, 0, _at.y + 0.5)
-	var turn_ := Basis(Vector3.UP, (1 - int(_at.r)) * PI * 0.5)
-	if def.on == "path":
-		at += Vector3(Land.DX[_at.r], 0, Land.DY[_at.r]) * 0.36
-		at.y = _at.z * Land.STEP + 0.035
-		turn_ = Basis(Vector3.UP, (1 - (int(_at.r) + 2) % 4) * PI * 0.5)
-	else:
-		if def.on == "free" and _at.q < 4: at += Vector3(-0.25 if _at.q % 2 == 0 else 0.25, 0, -0.25 if _at.q < 2 else 0.25)
-		elif def.on == "edge": at += Vector3(Land.DX[_at.r], 0, Land.DY[_at.r]) * 0.46
-		at.y = g.park.land.ground(at.x, at.z) if def.on != "tile" else _at.z * Land.STEP
-	_ghost.transform = Transform3D(turn_, at)
+	_ghost.transform = stand(g.park, def, _at)
 	_mat.set_shader_parameter("wash", Color(0.42, 0.86, 0.46, 0.20))
 	g.world.mark([[_at.x, _at.y, _at.z if def.on == "path" else -1, Color("#6cd46c")]] if def.on in ["tile", "path"] else [])
+
+## Where a thing goes that was put on this tile, on this part or side of it.
+static func stand(park: Park, what: Dictionary, o: Dictionary) -> Transform3D:
+	var at := Vector3(o.x + 0.5, 0, o.y + 0.5)
+	var turn_ := Basis(Vector3.UP, (1 - int(o.r)) * PI * 0.5)
+	if what.on == "path":
+		at += Vector3(Land.DX[o.r], 0, Land.DY[o.r]) * 0.36
+		at.y = o.z * Land.STEP + 0.035
+		turn_ = Basis(Vector3.UP, (1 - (int(o.r) + 2) % 4) * PI * 0.5)
+	else:
+		if what.on == "free" and o.q < 4: at += Vector3(-0.25 if o.q % 2 == 0 else 0.25, 0, -0.25 if o.q < 2 else 0.25)
+		elif what.on == "edge": at += Vector3(Land.DX[o.r], 0, Land.DY[o.r]) * 0.46
+		at.y = park.land.ground(at.x, at.z) if what.on != "tile" else o.z * Land.STEP
+	return Transform3D(turn_, at)
 
 func hover(p: Vector2) -> void:
 	last = p

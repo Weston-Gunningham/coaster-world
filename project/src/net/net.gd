@@ -16,7 +16,7 @@ var code := ""
 var look := ""
 var error := ""
 var missed := ""                  # the code of a park that would not open, for another try
-var people: Array = []            # [{ id, name, me, keeper, look }]
+var people: Array = []            # [{ id, name, me, keeper, look, away }]
 var opening := false              # a link in the address is being opened
 var seeing := false               # only looking round
 var skew := 0.0                   # server time minus the time of this device
@@ -220,6 +220,7 @@ func _enter(b: PackedByteArray) -> void:
 		if _ws != line or state == "off": return
 	_me = int(m.me)
 	_epoch = str(m.epoch)
+	g.others.again()
 	seeing = bool(m.seeing)
 	if not seeing: code = str(m.code)
 	look = str(m.look)
@@ -340,6 +341,7 @@ func _reset() -> void:
 	look = ""
 	missed = ""
 	people = []
+	g.others.clear()
 	seeing = false
 	_sent = []
 	_seen = 0
@@ -444,6 +446,10 @@ func _hear(m: Dictionary) -> void:
 			g.speed = int(m.v)
 			g.hud.toast("%s %s." % [_name_of(int(m.f)), "stopped the clock" if g.speed == 0 else ("started the clock again" if g.speed == 1 else "made time go faster")], "i_bell")
 		"wake": _ask_back()
+		"here": g.others.heard(int(m.f), m.get("d"))
+		"hi": g.others.hailed(m)
+		"said": g.others.said(m)
+		"talk": g.others.talked(m.get("l"))
 func _refused(why: String) -> void:
 	if why == "old":
 		_outdated()
@@ -476,13 +482,14 @@ func _who(m: Dictionary) -> void:
 	var was := people
 	_keeper = int(m.keeper)
 	people = []
-	for p in m.people: people.append({ id = int(p.i), name = str(p.n), me = int(p.i) == _me, keeper = int(p.i) == _keeper, look = int(p.l) == 1 })
+	for p in m.people: people.append({ id = int(p.i), name = str(p.n), me = int(p.i) == _me, keeper = int(p.i) == _keeper, look = int(p.l) == 1, away = int(p.get("a", 0)) == 1 })
+	g.others.who(people)
 	g.co.puppet = _keeper >= 0 and not keeps()
 	g.park.crowd.told = -1
 	_lag = 0.0
 	if was.is_empty(): return
 	for p in people:
-		if not p.me and not was.any(func(q: Dictionary) -> bool: return q.id == p.id): g.hud.toast("%s %s." % [p.name, "is looking round" if p.look else "is here. You build together now"], "i_heart")
+		if not p.me and not was.any(func(q: Dictionary) -> bool: return q.id == p.id): g.hud.toast("%s %s." % [p.name, "is looking round" if p.look else "is here. You see each other's hands and plans. Tap their name for more"], "i_heart", "chip_light", 5.0)
 	for q in was:
 		if not q.me and not people.any(func(p: Dictionary) -> bool: return q.id == p.id): g.hud.toast("%s has gone home." % q.name, "i_bell")
 func _name_of(i: int) -> String:
@@ -531,14 +538,16 @@ func pace(n: int) -> void: if state == "on" and not seeing: _say({ t = "pace", v
 func _do(d: Variant, who: String, from: int, show: bool) -> String: # somebody else did this, or we did it before
 	if not d is Dictionary or not d.has("a"): return "" # the server has only gone on counting
 	_count(who) # even if it has no effect: it counts for everybody alike
+	var what := g.others.about(d) if show else ""
 	g.co.trust = true
 	var why := g.park.act(d)
 	g.co.trust = false
-	if show and from != _me and why == "": g.told(d, _name_of(from))
+	if show and from != _me and why == "": g.told(d, _name_of(from), from, what)
 	return why
 
 # ================================================================ one keeps the clock, the others are told
 func _report(dt: float) -> void:
+	g.others.tell(dt)
 	if _syncing > 0.0:
 		_syncing -= dt
 		if _syncing <= 0.0: _sync()

@@ -1,10 +1,21 @@
-# Status on 2026-12-25
+# Status on 2026-12-29
 
 The game is live at https://coaster-world.onrender.com. It plays from the first field to a world franchise, in a browser and as a Windows program, and parks are shared by link through the site. What is committed to `main` is online, what is not committed is not.
 
 Shared parks are kept in a free database on Render. **It ends on 2027-01-22.** After that day sharing still works, but the site forgets parks whenever it sleeps, until it has another database. [ONLINE](ONLINE.md) has the ways on.
 
 ## Newest work
+
+Published on 2026-12-29. Players in one park see each other at work:
+
+- **One sees what the others are doing while they do it.** Each has a colour. Their hand moves over the park with their name and what they are up to, like "drawing Comet Launch, 48 pieces".
+- **Plans of the others are visible.** What somebody holds stands in the park, see-through and in their colour: a ride, a stall, scenery, a path, a queue line, a lake or hill, a plot of land, and a coaster piece by piece as it is drawn, with its station. It turns red where it does not fit.
+- **The page Together.** A tap on a name opens it: what everybody is doing, **Go there**, **Watch** (the view goes along until one moves it), **Ride along**, and what the others have done lately.
+- **Talking.** A wave, a heart, "Look!", a pin on a place, six ready-made phrases, or words of one's own. They show as bubbles over the hand. An arrow at the edge of the screen shows where somebody is who is out of sight.
+- **Riding together.** Whoever sits in a ride can call the others. On the same ride they sit beside each other, each in a shirt of their colour, and can wave from the seat.
+- Nothing of this goes into the park or its saves. A page from before this update still plays along, but shows nothing to the others and says so there.
+
+## The update before
 
 Published on 2026-12-25:
 
@@ -13,7 +24,7 @@ Published on 2026-12-25:
 - **The train you sit in comes first.** It has sounds of its own that nothing else can take away. Then come trains with people in them, then empty ones. The faster you go, the further everything else steps back.
 - **Sitting down and the sound of a lap can be measured.** See [RIDE-VIEW](RIDE-VIEW.md#measuring-it).
 
-## The update before
+## Two updates before
 
 Wishes of the owner after playing:
 
@@ -42,6 +53,21 @@ Mistakes, found by playing and while looking into them:
 
 ### The newest work
 
+On this laptop, which was short of memory, so everything took many times longer than usual.
+
+| What | Result |
+|---|---|
+| Server, page and real copies of the game (`npm test`) | 92 tests: 91 passed, none failed, 1 skipped because it needs a real Postgres database |
+| Two real copies that look at each other (`tests/others.test.mjs`) | All 10: hands, a coaster piece by piece, everything else one can hold, waves, pins and words, a ride together, watching, what was done lately, leaving and coming back. Rubbish sent by a changed game does no harm |
+| Two testers that tap everything at random in one shared park for a minute | No mistakes: 1,346 taps, and both have the same park at the end |
+| Finished browser build, two connected phones of 375 x 812 with touches from a script | No mistakes. Each sees the other's hand, plan and words, **Watch** follows, and both are still there after 100 seconds |
+| A friend in the next seat, finished browser build at phone size | There, in their colour. This was a pretend friend; a ride together over the line was tried with real copies only |
+| Finished Windows program with a pretend friend | Starts and draws without a mistake |
+| Sitting on every ride and getting off again (`./t.sh seat`, all three parts) | All good, 63 things tried. The haunted house took 8 to 15 seconds to come back after a change, in this version and in the one before, so the test now waits up to 60 |
+| Moving parts, taps, sound, words, shaders (`rides`, `fingers`, `sound`, `words`, `./chk.sh paints`) | All good |
+
+### The update before
+
 On this laptop, while other programs kept it busy. So times are longer than usual, and only big differences count.
 
 | What | Before | Now |
@@ -63,7 +89,7 @@ On this laptop, while other programs kept it busy. So times are longer than usua
 | Every shader on the graphics chip (`./chk.sh paints`) | All 30 |
 | Finished browser build, 1280 x 720 and phone size, and finished Windows program: sitting down in a coaster | None dark, no mistakes |
 
-### The update before
+### Two updates before
 
 Everything in the first table was run on the code and the builds of that version.
 
@@ -109,6 +135,6 @@ Run on earlier versions of the last two days, and not touched since:
 ## Not checked
 
 - A real phone or tablet: touch, heat, frame rate, sound, the share sheet, Add to Home Screen. **Ride it** asks the most of a phone.
-- Two people on two different networks, or more than three at once.
+- Two people on two different networks, or more than three at once. Seeing each other was tried with two at a time, on one computer.
 - The music and sounds, by ear.
 - Safari and Firefox.

@@ -33,6 +33,13 @@ func stop() -> void:
 	step_up()
 	g.world.mark([])
 
+func work() -> Array: return ["queue"]
+func where() -> Vector3:
+	if ride == null: return Vector3.INF
+	var p: Vector3i = _way[-1] if not _way.is_empty() else _door()
+	return Vector3(p.x + 0.5, p.z * Land.STEP, p.y + 0.5)
+func held() -> Dictionary: return { k = "queue", c = flat(_way), o = _bad == "" } if ride and not _way.is_empty() else {}
+
 func choose(r: Ride) -> void:
 	ride = r
 	_bad = ""

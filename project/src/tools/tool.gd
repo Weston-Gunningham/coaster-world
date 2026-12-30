@@ -20,6 +20,16 @@ func back() -> bool: return false          # Esc: true when only a part was undo
 func tick(_dt: float) -> void: pass
 func keyed(_e: InputEventKey) -> bool: return false          # true when the tool used the key
 func bar() -> Control: return Control.new()
+# ---- for the others in a shared park, see Others
+func work() -> Array: return []           # what one does with it: a word and what it is about
+func where() -> Vector3: return Vector3.INF # the place it is about, when that is not where the pointer is
+func held() -> Dictionary: return {}      # what one holds, as PlanView draws it
+static func flat(tiles: Array) -> Array:
+	var o := []
+	for q: Variant in tiles:
+		o.append_array([q.x, q.y])
+		if q is Vector3i: o.append(q.z)
+	return o
 
 ## Paint for something that is only planned.
 static func plan_paint() -> ShaderMaterial: var m := ShaderMaterial.new(); m.shader = Paints.of("ghost"); m.render_priority = WorldView.PLAN; return m

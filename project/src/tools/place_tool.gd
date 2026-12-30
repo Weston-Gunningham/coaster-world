@@ -84,6 +84,15 @@ func tick(dt: float) -> void: # the plan shows what it will do: the wheel turns,
 		if _way_in <= 0.0: _work_out()
 	if _view: _view.frame(_clock, _clock)
 
+func work() -> Array: return ["move" if moving else "place", key]
+func where() -> Vector3: return _ride.middle() if _ride else Vector3.INF
+func held() -> Dictionary:
+	if _ride == null: return {}
+	var o := { o = fits, e = flat(way.line + way.lead + way.exit) if way and fits else [] }
+	if is_track(): o.merge({ k = "track", r = key, h = [_head.x2, _head.z2, _head.y, _head.way], w = " ".join(_words), c = design.get("cols", []), l = bool(design.get("flip", false)) })
+	else: o.merge({ k = "ride", r = key, x = at.x, y = at.y, z = _ride.z, q = rot })
+	return o
+
 func hover(p: Vector2) -> void:
 	last = p
 	_to(tile_at(p))

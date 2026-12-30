@@ -84,6 +84,17 @@ func tick(dt: float) -> void:
 		_wait -= dt
 		if _wait <= 0.0: _work_out()
 
+func work() -> Array: return ["dig", kind]
+func where() -> Vector3: return Vector3(at.x + 0.5, Land.GROUND * Land.STEP, at.y + 0.5) if not free_hand() and at.x >= 0 else Vector3.INF
+var _sent := {}                 # the plan that was put in rows last, and the rows
+var _rows: Array = []
+func _in_rows() -> Array:
+	if not is_same(_sent, plan):
+		_sent = plan
+		_rows = Dig.rows(Dig.sorted(plan.bed)) if plan.has("bed") else Dig.rows(Dig.sorted(_tiles()))
+	return _rows
+func held() -> Dictionary: return { k = "dig", d = kind, r = _in_rows(), o = why == "" }
+
 # ================================================================ where it goes
 func _tiles() -> Dictionary:
 	if free_hand(): return cells

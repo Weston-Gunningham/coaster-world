@@ -298,6 +298,16 @@ class MapView extends Control:
 			var p := g.world.plane_at(q, g.view.focus.y)
 			c.append(Vector2(p.x, p.z) * s)
 		for i in 4: draw_line(c[i], c[(i + 1) % 4], Color("#fff6e2"), 1.0)
+		for f in g.others.friends: # the other players
+			if f.at == Vector3.INF or f.away: continue
+			var p := (Vector2(f.at.x, f.at.z) * s).clamp(Vector2(3, 3), size - Vector2(4, 4)).round()
+			draw_rect(Rect2(p - Vector2(3, 3), Vector2(7, 7)), UI.INK)
+			draw_rect(Rect2(p - Vector2(2, 2), Vector2(5, 5)), f.col)
+			var t: Font = UI.fonts.bold
+			var wide := t.get_string_size(f.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x
+			var at := Vector2(p.x + 6 if p.x + 8 + wide < size.x else p.x - 6 - wide, p.y + 4)
+			for d: Vector2 in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]: draw_string(t, at + d, f.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, UI.INK)
+			draw_string(t, at, f.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, UI.CREAM)
 		draw_rect(Rect2(Vector2.ZERO, size), UI.INK, false, 1.0)
 	func _gui_input(e: InputEvent) -> void:
 		if (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT) or (e is InputEventMouseMotion and e.button_mask & 1):
@@ -313,6 +323,13 @@ class Share extends Page:
 	func _init() -> void:
 		super()
 		title = "Share your park"
+	static func name_me(p: Page) -> void: # from any page that shows the name
+		var g_ := p.g
+		g_.hud.type_in("Your name", str(g_.set_.get("name", "")), func(t: String) -> void:
+			g_.set_.name = t
+			g_.keep_options()
+			g_.net.rename()
+			if is_instance_valid(p) and g_.hud.page == p: p.rebuild(), 16)
 	func make() -> void:
 		var n := g.net
 		var was := n.key()
@@ -344,12 +361,9 @@ class Share extends Page:
 			live(func() -> void: l.text = n.status())
 			if n.people.size() > 0:
 				add(UI.head("Here now"))
-				for p in n.people: add(UI.pair(str(p.name) + (" (you)" if p.me else ""), UI.text("keeps the clock" if p.keeper else "", "text", UI.SOFT)))
-			add(UI.pair("Your name", UI.button(str(g.set_.get("name", "Guest")), "paper", func() -> void: g.hud.type_in("Your name", str(g.set_.get("name", "")), func(t: String) -> void:
-				g.set_.name = t
-				g.keep_options()
-				n.rename()
-				rebuild(), 16), "i_pen", "text")))
+				for p in n.people: add(UI.pair(str(p.name) + (" (you)" if p.me else ""), UI.text("away just now" if p.away else ("keeps the clock" if p.keeper else ""), "text", UI.SOFT)))
+				if n.people.size() > 1: add(UI.wide(UI.button("What are they doing?", "gold", g.hud.open.bind(Friends.page, false), "i_eye")))
+			add(UI.pair("Your name", UI.button(str(g.set_.get("name", "Guest")), "paper", Share.name_me.bind(self), "i_pen", "text")))
 		add(UI.head("Without the internet"))
 		var h := UI.row(3)
 		UI.put(h, [UI.wide(UI.button("Save to a file", "paper", g.export_file, "i_save", "text")), UI.wide(UI.button("Open a file", "paper", g.import_file, "", "text"))])
@@ -382,7 +396,7 @@ class Menu extends Page:
 		if g.phone:
 			for t in ["One finger moves the view. While you draw paths, land or scenery it draws instead.", "Two fingers move, pinch to zoom, twist to turn.", "Tap anything to see how it is doing."]: say(t)
 		else:
-			for q in [["Drag", "move the view"], ["Wheel", "zoom"], ["Q and E", "turn the view"], ["W A S D", "move the view"], ["R", "turn what you hold"], ["Right click, Esc", "put it away"], ["Space", "pause"], ["1 to 0", "the building buttons"]]: add(UI.pair(q[0], UI.text(q[1], "text")))
+			for q in [["Drag", "move the view"], ["Wheel", "zoom"], ["Q and E", "turn the view"], ["W A S D", "move the view"], ["R", "turn what you hold"], ["Right click, Esc", "put it away"], ["Space", "pause"], ["T", "say something to the others"], ["1 to 0", "the building buttons"]]: add(UI.pair(q[0], UI.text(q[1], "text")))
 		say("Coaster World. Made with Godot.")
 	func _dial(t: String, k: String, usual: float) -> void:
 		add(UI.pair(t, stepper(func() -> String: return "%d%%" % roundi(float(g.set_.get(k, usual)) * 100), _turn.bind(k, -0.1, usual), _turn.bind(k, 0.1, usual))))

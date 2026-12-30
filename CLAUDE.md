@@ -28,6 +28,7 @@
 | Menus | `ui/ui.gd`, `hud.gd`, `page.gd` | The look, what lies over the park, one page |
 | | `ui/pages.gd`, `earth.gd`, `office.gd`, `title.gd`, `floats.gd` | Building pages, pages of lakes and hills, company pages, first screen, floating labels |
 | Online | `net/net.gd`, `../server.mjs`, `../store.mjs`, `../render.yaml` | See [ONLINE](ONLINE.md) |
+| | `net/others.gd`, `world/plan_view.gd`, `ui/friends.gd` | What players in one park see of each other. See [ONLINE](ONLINE.md#what-is-shown-to-the-others) |
 | Saving | `save.gd` | Parks on this device and settings. See [Saving](#saving) |
 | Shaders | `project/shaders/` | One paint for everything solid, people on the graphics chip, outlines, the 164-colour palette. `real/` is for the picture from a seat |
 | Pictures, letters, sound | `../tools/*.mjs` | Draw and write `project/art` and `project/audio`. No packages needed |
@@ -48,6 +49,7 @@
 - The street at the gate lies at `Park.street`. Never read that from the ground: a tunnel may run below it.
 - Where a ready-made track is offered: `Planner.fit_track()` takes the place with the best `Approach.worth()`, the most hopeful first. `Planner.Steps` says how far a path is at the very least, and `Approach.survey()` knows the ground, so that each tile is looked at once. `Dig.spot()` looks for the place of a lake or a hill. Such places are only proposals of this device, sent as an ordinary `build` or `dig`, so the search may change at any time.
 - What a tool shows is what gets laid: `connect_ride()` takes the plan from the screen when nothing has changed since.
+- What a player holds, where they point and what they say never goes through `act()` and is never saved. A new tool tells the others about itself with `work()`, `held()` and `where()`. What comes from another player's game is checked before it is used, like in `Others.whole()`.
 - A queue line belongs to one ride and is laid as a whole (`do_queue`), so it never joins another one. Paths laid one by one join as they always did.
 - Digging is one command (`dig`), and every copy works out from the time how far it is.
 - The version byte in `save.gd` is 1, and nothing reads it yet. When a save changes shape, raise it and keep reading the old shape.
@@ -66,11 +68,12 @@
 
 | Command | What it does |
 |---|---|
-| `./chk.sh` | Compiles every script. Good is `loaded 105`, otherwise it ends with `BAD` |
+| `./chk.sh` | Compiles every script. Good is `loaded 108`, otherwise it ends with `BAD` |
 | `./chk.sh paints` | Opens a small window and has the graphics chip compile every shader. Good is `painted with 30 shaders` |
 | `./chk.sh import` | The same after new art. Do this after every bake |
 | `./t.sh <test> [seconds] [-- options]` | Runs one test from `project/tests` |
 | `./see.sh name "demo+page:rides"` | Pictures of menus and tools in `shots/`. Steps are listed in `project/src/dev_see.gd` |
+| Steps `friend:` and `f...:` of `./see.sh` | Pretend players for a picture: `"demo+shut+friend:Robin:120:90+fhold:1:timber:120:90"` |
 | `./shot.sh name run=130 zoom=3` | A picture of the sample park |
 | `./shot.sh bake "bake=1"` | Photographs every ride and stall for the menus. Use `RES=1100x620` |
 | `./t.sh title_pack 90` | Packs the sample park for the first screen. Do this when `demo.gd` changes |
@@ -78,7 +81,7 @@
 | Steps `board:` and `lap:` of `./see.sh` | Measure sitting down, getting off, and the sound of a lap. See [RIDE-VIEW](RIDE-VIEW.md#measuring-it) |
 | `node tools/slim.mjs web/share.png` | Makes a picture with few colours smaller, every pixel the same. For the picture in link previews |
 | `node tools/taps.mjs [seconds] [testers] [first seed] [together]` | Testers that tap everything at random, and now and then see whether the game still listens. Every mistake is listed once with the way to it. The same seed gives nearly the same taps |
-| `npm test` | The server, the page around the game and real copies of the game, 1 to 2 minutes. `tests/copies.mjs` starts and steers the copies, `tests/calm.mjs` keeps pauses honest on a busy computer |
+| `npm test` | The server, the page around the game and real copies of the game, two at a time: 2 minutes, up to 9 on a busy laptop. `tests/copies.mjs` starts and steers the copies, `tests/calm.mjs` keeps pauses honest on a busy computer |
 
 For a phone picture put `RES=270x585` in front and `phone=1 x2=1` behind (sideways `RES=585x270`).
 

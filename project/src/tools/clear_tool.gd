@@ -9,6 +9,8 @@ var _busy := false
 func _init() -> void: grabs = true
 func begun() -> void: g.hint("clear")
 func stop() -> void: g.world.mark([])
+func work() -> Array: return ["clear"]
+func held() -> Dictionary: return { k = "area", x = _at.x - (n - 1) / 2, y = _at.y - (n - 1) / 2, n = n } if _at.x >= 0 and (g.mouse or g._down) else {}
 func _marks() -> void:
 	var m := []
 	if _at.x >= 0:

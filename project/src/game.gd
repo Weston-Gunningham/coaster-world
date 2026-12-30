@@ -10,6 +10,7 @@ var world := WorldView.new()
 var hud: Hud
 var sound: Sound
 var net: Net
+var others := Others.new()        # who else is in the park, and what they are doing
 var tool: Tool = null
 var set_ := {}                    # the player's settings
 var slot := ""                    # which saved park this is
@@ -57,6 +58,8 @@ func _ready() -> void:
 	back.add_child(_rain)
 	view.world.add_child(world)
 	world.setup(view)
+	add_child(others)
+	others.setup(self)
 	hud = Hud.new()
 	add_child(hud)
 	hud.setup(self)
@@ -246,26 +249,33 @@ func refresh(o: Dictionary) -> Dictionary:
 		draw_on(drawn)
 	return r
 ## Another player did something: say who, where it happened.
-func told(d: Dictionary, who: String) -> void:
+func told(d: Dictionary, who: String, from := -1, what := "") -> void:
 	_dirty = true
+	var p := _where(d)
+	others.did(d, from, who, what, p)
 	if d.a == "co":
 		if str(d.get("do", "")) in ["go", "site"]: hud.toast("%s took you to %s." % [who, park.title], "i_flag")
 		elif str(d.get("do", "")) == "flat": hud.toast("%s had the hills and rivers taken away." % who, "i_flag")
 		return
+	if p == Vector3.INF: return
+	if Time.get_ticks_msec() - int(_waves.get(who, -9999)) > 1500 or d.a == "build": hud.floats.pop(p, who, others.colour(from).lightened(0.35) if from >= 0 else Color("#ffe08a"))
+	_waves[who] = Time.get_ticks_msec()
+	sound.at("put", p, -12.0)
+## The place that an action is about, or INF.
+func _where(d: Dictionary) -> Vector3:
 	var p := Vector3.INF
+	if d.a == "co": return p
 	if d.has("id") and park.rides.has(int(d.id)): p = (park.rides[int(d.id)] as Ride).middle() + Vector3.UP * 2.0
 	elif d.a == "dig" or (d.has("id") and park.digs.has(int(d.id))):
 		var q: Dig = park.digs.get(int(d.get("id", d.get("i", 0))))
-		if q == null: return
+		if q == null: return p
 		p = q.middle() + Vector3.UP * 1.5
+	elif d.a == "land" and d.has("p"): p = Vector3((int(d.p) % Land.PN + 0.5) * Land.PLOT, 0.0, (int(d.p) / Land.PN + 0.5) * Land.PLOT)
 	elif d.has("x") and d.has("y"): p = Vector3(float(d.x) + 0.5, 0.0, float(d.y) + 0.5)
 	elif d.has("c") and d.c.size() > 1 and d.a == "path": p = Vector3(float(d.c[0]) + 0.5, 0.0, float(d.c[1]) + 0.5)
 	elif d.has("s") and d.s is Array: p = Vector3(float(d.s[0]) * 0.5, 0.0, float(d.s[1]) * 0.5)
-	if p == Vector3.INF: return
-	if p.y == 0.0: p.y = park.land.ground(p.x, p.z) + 1.2
-	if Time.get_ticks_msec() - int(_waves.get(who, -9999)) > 1500 or d.a == "build": hud.floats.pop(p, who, Color("#ffe08a"))
-	_waves[who] = Time.get_ticks_msec()
-	sound.at("put", p, -12.0)
+	if p != Vector3.INF and p.y == 0.0: p.y = park.land.ground(p.x, p.z) + 1.2
+	return p
 var _waves := {}
 func _go() -> void:
 	if title_:
@@ -296,6 +306,7 @@ func enter() -> void:
 	drop_tool()
 	_let_go()
 	following = null
+	others.moved()
 	if _shown and is_instance_valid(_shown):
 		if _shown.news.is_connected(_news): _shown.news.disconnect(_news)
 		if _shown.spent.is_connected(_spent): _shown.spent.disconnect(_spent)
@@ -479,6 +490,7 @@ func take_tool(make: Callable, keep_sheet := false) -> void:
 		no("You are only looking round.")
 		return
 	drop_tool(false)
+	others.watching = null
 	if not keep_sheet: hud.close()
 	tool = make.call()
 	tool.start(self)
@@ -496,7 +508,9 @@ func cancel() -> void: # Esc, or the right button
 	elif hud.modal: hud.shut_modal()
 	elif tool:
 		if not tool.back(): drop_tool()
+	elif others.pinning: others.pinning = false
 	elif hud.page: hud.back()
+	else: others.watching = null
 
 # ================================================================ riding along
 var _time_was := -1               # how fast time went before we sat down
@@ -553,6 +567,7 @@ var _drift := Vector2.ZERO        # how fast the view still slides after a flick
 var _hold := []                   # while zooming: the screen spot and the place that should stay under it
 func go_to(p: Vector3) -> void:
 	_goal = p
+	others.watching = null
 	stop_drift()
 func stop_drift() -> void:
 	_drift = Vector2.ZERO
@@ -561,6 +576,7 @@ func pan(by: Vector2) -> void:
 	_goal = Vector3.INF
 	_hold = []
 	following = null
+	others.watching = null
 	view.pan(by)
 func zoom(d: int, at: Vector2) -> void:
 	var z := clampi(view.zoom + d, 0, View.ZOOMS.size() - 1)
@@ -579,6 +595,8 @@ func settle() -> void:
 	if p != Vector3.INF: view.focus = p
 func _camera(dt: float) -> void:
 	if following and is_instance_valid(following): _goal = world.place_of(following)
+	var on := others.lead()
+	if on != Vector3.INF: _goal = on
 	if _goal != Vector3.INF:
 		var want := _goal
 		if hud.sheet.visible: # keep it in the part of the screen that is free
@@ -815,6 +833,10 @@ func _point(dt: float) -> void:
 		_point_still = 0
 		pointed = world.pick(pointed_at)
 func _tap(p: Vector2) -> void:
+	if others.pinning:
+		var spot := world.ground_at(p)
+		if spot != Vector3.INF: others.show_place(spot)
+		return
 	var q := world.pick(p)
 	if q.has("guest"): hud.open(func() -> Page: return Pages.GuestInfo.new(q.guest))
 	elif q.has("ride"): hud.open(func() -> Page: return Pages.RideInfo.new(q.ride))
@@ -837,6 +859,7 @@ func _key(e: InputEventKey) -> void:
 		KEY_MINUS, KEY_KP_SUBTRACT: zoom(-1, view.win * 0.5)
 		KEY_F11: full_screen()
 		KEY_H: hud.hide_all(not hud.hidden_)
+		KEY_T: if others.some(): others.write()
 		KEY_ENTER, KEY_KP_ENTER: if tool is PlaceTool or tool is DigTool: tool.build()
 		_:
 			var n := e.keycode - KEY_1 if e.keycode >= KEY_1 and e.keycode <= KEY_9 else (9 if e.keycode == KEY_0 else -1)
@@ -887,6 +910,7 @@ func _process(delta: float) -> void:
 	if tool: tool.tick(dt)
 	_wet(dt)
 	if playing: _point(delta)
+	others.frame(dt)
 	hud.frame(dt)
 	if title_: title_.frame(dt)
 	Prof.lap("menus")
@@ -897,10 +921,7 @@ func _process(delta: float) -> void:
 func _tell() -> void: if OS.has_feature("web"): JavaScriptBridge.eval("window.cwWas=" + JSON.stringify(doing()), true)
 func doing() -> String:
 	if not playing: return "first screen"
-	var at := "none"
-	for s: GDScript in [Pages, Office]:
-		var all := s.get_script_constant_map()
-		for k: String in all: if hud.page and all[k] is Script and all[k] == hud.page.get_script(): at = k
+	var at := Others.page_name(hud.page) if hud.page else "none"
 	return "park of %d, %d people, %d rides, page %s, tool %s, speed %d, %s, %d x %d" % [co.parks.size(), park.crowd.count, park.rides.size(), at, tool.get_script().get_global_name() if tool else "none", speed, "alone" if net.state == "off" else net.state, _win.x, _win.y]
 func _wet(dt: float) -> void:
 	var want := clampf(park.rain * 0.1, 0.0, 1.0) if park else 0.0

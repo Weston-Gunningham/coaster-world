@@ -213,7 +213,7 @@ func _ours() -> void:
 ## Sits down on this seat.
 func _mount() -> void:
 	if us: us.queue_free()
-	us = Us.new().setup(seat.r, world.mats.solid, int(g.set_.get("me", 0b0_0_000_000_0001_011_001)))
+	us = Us.new().setup(seat.r, world.mats.solid, g.others.mine())
 	add_child(us)
 	_up = Vector3.ZERO
 ## Our ride was made again, because the land below it or a ride beside it is new. We stay in our seat.

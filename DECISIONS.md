@@ -28,6 +28,12 @@
 | "Finish it for me" in the designer | Closing the loop is the hardest part for newcomers. It keeps the footpath to the station free, thinks about the train's speed, leans the bends and brakes before tight ones. When the last pieces lead nowhere it may take back up to five. Undo returns them |
 | Several parks, each on its own map, before "franchise" | The owner asked for park by park, then a franchise. A park you are not in keeps earning |
 | A shared park has one keeper who runs the clock | Two copies of a busy park drift apart within minutes. One is the truth, the others are told |
+| In a shared park everybody sees what the others are doing, also what they only hold in their hand | The owner's wish. Before, a coaster of somebody else appeared out of nothing when it was paid for |
+| Everybody has a color, and the second player's is orange | Pink and red looked like a plan that does not fit |
+| The view follows somebody only after **Watch**, and stops as soon as one moves it | Nobody likes to have their view taken away |
+| Waves and ready words beside free writing | Typing on a phone takes both hands and hides the park |
+| Words are kept in the server's memory only, 30 of them, until everybody has left | Nobody needs an archive, and what is not stored cannot get lost or be read later |
+| Two people on one ride sit side by side, but each game drives its own train | To keep the trains of two devices in step would mean waiting for the slower line all the time |
 | The code in a link is the only key to a park | No accounts, so sending a link is enough. Anyone who has it can change the park. There is a second link for looking only |
 | Every player also keeps a copy | The park survives if the server loses it |
 | Which copy is newer is found by counting commands, not by the clock | Clocks are wrong on many devices, and a wrong one could cost a park |

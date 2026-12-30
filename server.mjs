@@ -15,6 +15,9 @@ const PEOPLE = 8;
 const BLOB = 4 * 1024 * 1024;
 const LOG = 600;
 const HANDS = 4000; // devices that are counted in one park
+const SHOWS = 7000; // letters: what somebody may show of themselves, a long coaster in the making above all
+const TALK = 30; // the last words that were said in a park
+const HI = ['wave', 'heart', 'wow', 'look', 'ride', 'say'], HI_LOOK = ['wave', 'heart', 'wow']; // and what those may do who only look round
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png',
   '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.wasm': 'application/wasm', '.webmanifest': 'application/manifest+json', '.pck': 'application/octet-stream', '.txt': 'text/plain; charset=utf-8',
@@ -128,7 +131,7 @@ export async function start({ port = Number(process.env.PORT) || 8792, root = pa
   function openRoom({ info, from = '', ...rec }) {
     const { hands, acts = [], epoch: old = '', ...rest } = info ?? {}, epoch = randomBytes(6).toString('hex');
     const log = acts.map(({ d, h }, i) => ({ n: i + 1, f: -1, k: 0, d, h }));
-    const R = { rec: { ...rec, info: rest, hands: counts(hands), epoch: old || (from && epoch), at: 0, from, head: 0 }, people: new Map(), keeper: -1, own: null, n: log.length, log, waiting: [], asked: 0, beat: Date.now(), pace: 1, epoch, dirty: false, writing: null, last: 0, shut: null };
+    const R = { rec: { ...rec, info: rest, hands: counts(hands), epoch: old || (from && epoch), at: 0, from, head: 0 }, people: new Map(), keeper: -1, own: null, n: log.length, log, waiting: [], asked: 0, beat: Date.now(), pace: 1, epoch, dirty: false, writing: null, last: 0, shut: null, talk: [], said: 0 };
     rooms.set(rec.code, R);
     looks.set(rec.look, rec.code);
     return R;
@@ -192,6 +195,8 @@ export async function start({ port = Number(process.env.PORT) || 8792, root = pa
     if (R.keeper === w.slot) R.own = { id: w.id, n: R.n };
     send(w, { t: 'in', me: w.slot, seeing: w.look, code: w.look ? '' : R.rec.code, look: R.rec.look, epoch: R.epoch, n: R.n, now: Date.now(), keeper: R.keeper, pace: R.pace, people: crowd(R), blob, acts });
     if (blob) w.send(R.rec.blob);
+    for (const o of here(R)) if (o !== w && o.shows) send(w, { t: 'here', f: o.slot, d: o.shows }); // what the others are doing just now
+    if (R.talk.length && !w.look) send(w, { t: 'talk', l: R.talk });
     for (const m of w.later.splice(0)) SAY.act(w, m);
   }
   /** Somebody did this while they were not in, or were taken for asleep. It counts as soon as they have what they missed. */
@@ -241,6 +246,12 @@ export async function start({ port = Number(process.env.PORT) || 8792, root = pa
   }
   /** A page that was opened before the last update. It would do something else with the same actions, so it has to be loaded again. */
   const outdated = (w, m) => { if ((Number(m.v) || 0) >= game) return false; send(w, { t: 'no', why: 'old' }); return true; };
+  /** Counts for one line only: true when it says more of a kind than so many in this time. */
+  const busy = (w, what, most, span) => {
+    const now = Date.now(), c = w[what];
+    if (!c || now - c.t > span) { w[what] = { t: now, n: 1 }; return false; }
+    return ++c.n > most;
+  };
   const SAY = {
     make(w, m) { // a park goes online
       if (w.room || w.making || outdated(w, m)) return;
@@ -324,6 +335,32 @@ export async function start({ port = Number(process.env.PORT) || 8792, root = pa
       if (!R || !w.ready || w.look || ![0, 1, 2, 3, 4].includes(v)) return;
       R.pace = v;
       for (const o of here(R)) if (o !== w) send(o, { t: 'pace', v, f: w.slot });
+    },
+    /** Where somebody points and what they hold in their hand. Nobody but the others in the park hears of it, and it is never stored. */
+    here(w, m) {
+      const R = w.room, d = shown(m.d);
+      if (!R || !w.ready || w.away || !d || busy(w, 'shows_', 25, 1000)) return;
+      const all = { ...w.shows, ...d };
+      for (const k in all) if (all[k] === null) delete all[k];
+      if (JSON.stringify(all).length > SHOWS) return;
+      w.shows = all;
+      for (const o of here(R)) if (o !== w) send(o, { t: 'here', f: w.slot, d });
+    },
+    /** A wave, a heart, "look here", or a few words. */
+    hi(w, m) {
+      const R = w.room, k = String(m.k);
+      if (!R || !w.ready || !HI.includes(k) || (w.look && !HI_LOOK.includes(k)) || busy(w, 'hi_', 8, 8000)) return;
+      const o = { t: 'hi', f: w.slot, k };
+      if (k === 'say') { o.s = words(m.s); if (!o.s) return; }
+      if (Array.isArray(m.p) && m.p.length === 3 && m.p.every((v) => Number.isFinite(v) && Math.abs(v) < 2000)) o.p = m.p.map((v) => Math.round(v * 100) / 100);
+      if (Number.isInteger(m.r) && m.r > 0) o.r = m.r;
+      if (k === 'say') { // kept as long as the park is open, for those who come in or whose phone was asleep
+        Object.assign(o, { n: ++R.said, w: w.name, at: Date.now() });
+        R.talk.push({ n: o.n, f: o.f, w: o.w, s: o.s, at: o.at });
+        if (R.talk.length > TALK) R.talk.shift();
+        send(w, { ...o, t: 'said' });
+      }
+      for (const q of here(R)) if (q !== w && !(q.look && k === 'say')) send(q, o);
     },
     name(w, m) { w.name = name(m.name); if (w.room) who(w.room); },
     away(w) { // the page went to the background
@@ -410,9 +447,10 @@ export async function start({ port = Number(process.env.PORT) || 8792, root = pa
       try { m = JSON.parse(data); } catch { return; }
       if (!m || typeof m !== 'object' || !Object.hasOwn(SAY, m.t)) return;
       if (w.away && w.ready && !['back', 'bye', 'snap'].includes(m.t)) {
+        if (m.t === 'here') return; // the last picture before the page went away, and no sign that it is back
         if (m.t === 'act') later(w, m);
         send(w, { t: 'wake' });
-        return;
+        if (m.t !== 'hi') return;
       }
       SAY[m.t](w, m);
     });
@@ -469,6 +507,9 @@ function counts(o) {
 }
 /** Whether one copy holds everything that another does. */
 const holds = (a, b) => Object.entries(b).every(([k, v]) => (a[k] ?? 0) >= v);
+/** What somebody shows of themselves: a few short keys, and null for what is over. */
+const shown = (d) => d && typeof d === 'object' && !Array.isArray(d) && Object.keys(d).length > 0 && Object.keys(d).every((k) => /^[a-z]$/.test(k)) ? d : null;
+const words = (s) => String(s ?? '').replace(/[\u0000-\u001f\u007f<>[\]]/g, '').trim().slice(0, 80);
 const whole = (v, most) => Math.max(0, Math.min(most, Math.round(Number(v) || 0)));
 const about = (o) => ({ title: String(o?.title ?? '').replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 30), rank: whole(o?.rank, 20), parks: whole(o?.parks, 20), guests: whole(o?.guests, 9999), free: !!o?.free });
 

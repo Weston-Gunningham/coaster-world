@@ -9,9 +9,21 @@ A shared park is a room on the server. Whoever has the link builds in it. The ne
 - A link with a full stop or a bracket behind it still works. A link that was cut short opens the game, which says that it is not complete.
 - When there is no park behind a link, the first screen says so and offers **Try again**. A park that the server has forgotten is back as soon as somebody who has played it opens it.
 - Open it at the same time and you build together, live, from one purse. Up to 8 people.
+- You see what the others are doing. See [What players see of each other](#what-players-see-of-each-other).
 - Everybody's device keeps its own copy as well. If the server ever loses a park, the first player who still has it brings it back under the same code.
 - Two people can also go on with one park without knowing of each other, for example when one of them has no connection for a while. What both have done is put together as soon as they meet again. If something no longer fits, nothing is thrown away: the shared park goes on, and the player's own version stays under **Your parks** with "(copy)" behind its name.
 - **Save to a file** and **Open a file** work without any server.
+
+### What players see of each other
+
+- Everybody has a color: their hand in the park, their name, what they hold, and the shirt they wear on a ride.
+- **Their hand** is where they point, with their name and what they are doing: "drawing Comet Launch, 23 pieces", "in the Idea Lab", "riding Old Howler".
+- **What they hold is there before it is built**, see-through and in their color: a ride that looks for its place, a coaster that grows piece by piece, a path, a lake, land. It turns red where it does not fit.
+- Whoever is out of sight has a button with an arrow at the rim of the screen. It leads there. The map shows everybody too.
+- The names at the top open the page **Together**: what each one does, **Go there**, **Watch** (the view stays with them until you move it), **Ride along**, a few ready words, and what the others have done lately, with a way to each place.
+- The speech bubble beside the names has a wave, a heart, "wow", a marker for "look here", and words of your own (T on a keyboard).
+- On a ride, **Come along** asks the others, who then get a button. Whoever rides with you sits beside you. Each game drives its own trains, so the two of you do not see exactly the same moment of the ride.
+- Words are gone when everybody has left the park. They are never stored. Whoever only looks round can wave, but neither write nor read.
 
 ## How it works
 
@@ -26,6 +38,8 @@ Everything a player does is a small command (`Park.act`). The server numbers the
 | `act {k, d}` | One command |
 | `beat {d}` | The keeper's numbers |
 | `snap {n, info, hands}` + state | A fresh state, holding every command up to `n` |
+| `here {d}` | What the others should see of me just now. Only what has changed, `null` for what is over |
+| `hi {k, s, p, r}` | `wave`, `heart`, `wow`, `look` with a place, `ride` with a ride, `say` with words |
 | `sync`, `pace {v}`, `name {name}`, `away`, `back {since}`, `bye` | Copy gone wrong, clock speed, new name, page hidden, page back, leaving |
 
 | From the server | Meaning |
@@ -34,6 +48,26 @@ Everything a player does is a small command (`Park.act`). The server numbers the
 | `no {why}` | `missing`, `full`, `often`, `broken`, or `old`: this game is older than the page. See [Old and new games](#old-and-new-games) |
 | `yours` | Your copy is newer: send it |
 | `act {n, f, h, d}`, `ack {n, k}`, `beat {d}`, `pace {v, f}`, `who {people, keeper}`, `snap?`, `wake` | Passed on, or asked for |
+
+| `here {f, d}`, `hi {f, k, ...}` | The same from somebody else. Whoever comes in gets all that is shown just now |
+| `said {...}`, `talk {l}` | My own words, once the server has them, and the last 30 for whoever comes in |
+
+### What is shown to the others
+
+`Others` (`net/others.gd`) tells it and hears it, `PlanView` draws what they hold, `Friends` (`ui/friends.gd`) all that lies over the park. None of it is a command. It is not in the park, not in a save and not in `Park.mark()`, so a mistake in it cannot part two copies.
+
+| Key in `d` | Holds |
+|---|---|
+| `a` | What one does: `["look"]`, `["page", "Lab"]`, `["tool", "track", "comet", 23]`, `["ride", 7]`. The game that hears it makes the words |
+| `p` | Where the hand is, in tenths of a tile |
+| `t`, `w` | What one holds (`held()` of each tool), and the pieces of a track. They are apart because they are long and stay the same while it is carried about |
+| `s` | The ride one sits in, and which seat |
+| `l` | What one looks like |
+
+- It goes out at most eight times a second, and not at all when nobody else is there or nothing changes.
+- Whatever comes in is somebody else's word: every number is limited, every name is looked up, and what makes no sense is not drawn. `tests/others.test.mjs` sends rubbish.
+- A new tool needs `work()`, `held()` and, when it is about one place, `where()`.
+- A server or a game from before does not know these messages and leaves them out. So `GAME` stayed as it was. When somebody shows nothing for 12 seconds, their name says that their page is from before the update.
 
 ### Which copy is newer
 
@@ -55,7 +89,7 @@ A page that is still open after an update holds an older game than everybody els
 
 A state is a park file: `CWLD`, a version byte, then the packed company. Nothing in it can run code. `project/src/net/net.gd` is the game's side, `server.mjs` the server's, `store.mjs` where parks are kept.
 
-Limits: 8 people, 4 MB a state, 600 remembered commands, 30 new parks an hour from one address.
+Limits: 8 people, 4 MB a state, 600 remembered commands, 30 new parks an hour from one address, 7000 letters of what one shows, 25 such messages a second, and 8 waves or words in 8 seconds.
 
 ## Where parks are kept
 

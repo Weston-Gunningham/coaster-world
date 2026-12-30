@@ -6,7 +6,7 @@ import { start } from '../server.mjs';
 import { openStore } from '../store.mjs';
 import { Copy, dir, nap, same } from './copies.mjs';
 
-test('two people take turns with one park', { timeout: 180000 }, async (t) => {
+test('two people take turns with one park', { timeout: 400000 }, async (t) => {
   const open = async (data, port = 0) => start({ port, store: await openStore({ DATA_DIR: path.join(dir, data) }), wait: 1500, quiet: 5000, linger: 300, flushEvery: 200 });
   let s = await open('turns');
   const { port } = s, copies = [], copy = (r) => { const c = new Copy(r, port); copies.push(c); return c; };

@@ -7,7 +7,7 @@ extends Node
 ## The faster we go, the further all the others step back.
 
 const DIR := "res://audio/"
-const LEVEL := { "click": -9.0, "tick": -14.0, "open": -10.0, "no": -8.0, "piece": -6.0, "unpiece": -8.0, "path": -8.0, "plant": -8.0, "put": -7.0, "dig": -7.0, "sweep": -9.0, "idea": -5.0, "cash": -8.0, "hire": -8.0, "land": -4.0, "wand": -7.0, "fanfare": -6.0, "rank": -3.0, "title": -8.0, "thud": -5.0, "crash": -5.0, "break": -9.0 }
+const LEVEL := { "hi": -9.0, "click": -9.0, "tick": -14.0, "open": -10.0, "no": -8.0, "piece": -6.0, "unpiece": -8.0, "path": -8.0, "plant": -8.0, "put": -7.0, "dig": -7.0, "sweep": -9.0, "idea": -5.0, "cash": -8.0, "hire": -8.0, "land": -4.0, "wand": -7.0, "fanfare": -6.0, "rank": -3.0, "title": -8.0, "thud": -5.0, "crash": -5.0, "break": -9.0 }
 const WOBBLE := ["piece", "unpiece", "path", "plant", "put", "dig", "hammer", "click", "scream", "splash", "laugh", "cheer"]
 const MANY := { scream = 3, splash = 2 }
 const VOICES := 6              # things that keep sounding at a place, the most important first

@@ -77,16 +77,19 @@ func put(part: int, i: int, t: Transform3D) -> void:
 func seat(i: int, t: Transform3D, up: bool) -> void:
 	if _watched > 0: seats_at[i] = t
 	if i >= guests.size(): return
-	riders.set_instance_transform(i, t if i != me else AWAY); _dress(i, up)
+	riders.set_instance_transform(i, t if i != me and guests[i] >= 0 else AWAY); _dress(i, up)
 ## Everybody sits on one piece that moves as a whole: move that, and touch a seat only when somebody takes or leaves it.
 func carry(x: Transform3D, at: Array[Transform3D], up: bool) -> void:
 	if riders == null: return
 	_last.transform = x
 	if _watched > 0: for i in at.size(): seats_at[i] = x * at[i]
 	for i in guests.size():
-		if _worn[i] == 0 or i == me: riders.set_instance_transform(i, at[i] if i != me else AWAY)
+		if _worn[i] == 0 or i == me or guests[i] < 0: riders.set_instance_transform(i, at[i] if i != me and guests[i] >= 0 else AWAY)
 		_dress(i, up)
 func _dress(i: int, up: bool) -> void:
+	if guests[i] < 0: # nobody, though somebody sits farther on
+		_worn[i] = 0
+		return
 	var k := guests[i] * 2 + (2 if up else 1)
 	if _worn[i] != k: _worn[i] = k; riders.set_instance_custom_data(i, Doll.dress(guests[i], 1.0 if up else 0.0))
 
@@ -112,6 +115,7 @@ func _move(clock: float) -> void:
 		else:
 			for g: Guest in r.aboard:
 				if g.mode == Guest.RIDE and guests.size() < most: guests.append(g.look)
+		if not _with.is_empty(): _seat_them(most)
 		var n := guests.size(); for i in range(n, most): _worn[i] = 0
 		if riders.visible_instance_count != n: riders.visible_instance_count = n # empty seats are the last ones, and are not drawn
 		wanted = most if _watched > 0 else n
@@ -122,6 +126,26 @@ func _move(clock: float) -> void:
 	if r.def.has("lake"): _swim(u, go, clock)
 	else: Flat.pose(self, r.key, u, go, clock)
 	if inside: inside.step(u, go, clock)
+
+# ---- other players who ride along, see Others
+var _with := []                 # what they look like
+func take_along(l: Array) -> void:
+	if cars:
+		cars.take_along(l)
+		return
+	var o := l.map(func(q: Array) -> int: return q[2])
+	if o == _with: return
+	_with = o
+	_clock = -INF
+func _seat_them(most: int) -> void: # beside us, or in the first seats that are free
+	for i in _with.size():
+		var n := guests.size()
+		if me >= 0: n = (me ^ 1) + i * 2
+		if n >= most or n == me: n = most - 1 - i if most - 1 - i != me else most - 2 - i
+		if n < 0: return
+		while guests.size() <= n: guests.append(-1)
+		guests[n] = _with[i]
+func friend_at(id: int) -> Vector3: return cars.friend_at(id) if cars else r.middle() + Vector3(0, minf(tall * 0.6, 3.0), 0)
 
 # ---- building work
 func _scaffold() -> void:

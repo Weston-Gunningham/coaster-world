@@ -93,6 +93,64 @@ func _process(dt: float) -> bool:
 		"leave":
 			g.to_title()
 			_say("ok")
+		"hold": # takes a tool: hold track comet, hold ride wheel, hold path, hold lake
+			var q := x.split(" ")
+			g.take_tool(func() -> Tool:
+				match q[0]:
+					"track": return TrackTool.new(q[1])
+					"made": return PlaceTool.new(q[1], Designs.of(q[1])[0])
+					"ride": return PlaceTool.new(q[1])
+					"decor": return DecorTool.new(q[1])
+					"lake": return DigTool.new("lake", "pond")
+				return PathTool.new())
+			_say("ok")
+		"add":
+			(g.tool as TrackTool).settle()
+			for w in x.split(","): (g.tool as TrackTool).add(w)
+			_say("ok")
+		"drag": # a finger that draws from here to there, in parts of the screen
+			var q := x.split_floats(" ")
+			g.tool.press(g.view.win * Vector2(q[0], q[1]))
+			g.tool.drag(g.view.win * Vector2(q[2], q[3]))
+			_say("ok")
+		"down":
+			g.drop_tool()
+			_say("ok")
+		"open":
+			g.hud.open(func() -> Page: return Office.Lab.new() if x == "lab" else Friends.page())
+			_say("ok")
+		"shut":
+			g.hud.close()
+			_say("ok")
+		"hail":
+			g.others._hailed = 0
+			if x == "look": g.others.show_place(g.view.focus)
+			elif x == "ride": g.others.call_to(g.park.rides.values()[0])
+			else: g.others.hail(x)
+			_say("ok")
+		"tell":
+			g.others._hailed = 0
+			g.others.say(x)
+			_say("ok")
+		"ride":
+			g.ride_along(g.world.rides.values()[0])
+			_say("ok")
+		"look": # moves the view so many tiles
+			var q := x.split_floats(" ")
+			g.others._last_hand = Vector3.INF
+			g.pan(Vector2(1, 0))
+			g.view.focus += Vector3(q[0], 0, q[1])
+			_say("ok")
+		"watch":
+			g.others.watch(g.others.friends[0])
+			_say("ok")
+		"off":
+			g.stop_riding()
+			_say("ok")
+		"wild": # somebody whose game sends rubbish
+			g.net._say(JSON.parse_string(x))
+			_say("ok")
+		"others": _say(JSON.stringify(_others()))
 		"quit":
 			g.queue_free()
 			_say("ok")
@@ -101,6 +159,13 @@ func _process(dt: float) -> bool:
 		_: _say("?")
 	return false
 func _say(t: String) -> void: print("> ", t)
+## What we see of the others.
+func _others() -> Dictionary:
+	var o := g.others
+	return { focus = [g.view.focus.x, g.view.focus.z], talk = o.talk.map(func(m: Dictionary) -> Array: return [m.w, m.s]), pins = o.pins.size(), deeds = o.deeds.map(func(d: Dictionary) -> Array: return [d.w, d.t, d.n]), invite = o.invite.get("r", 0), plans = o.root.get_child_count(), aboard = _aboard(),
+		chips = g.hud.friends._chips.size(), watching = o.watching.name if o.watching else "", friends = o.friends.map(func(f: Others.Friend) -> Dictionary: return { name = f.name, words = o.words(f), plan = f.plan.what(), seat = f.seat, away = f.away, says = f.says if f.says_left > 0.0 else "",
+			sign = f.sign if f.sign_age < 5.0 else "", at = [f.at.x, f.at.y, f.at.z] if f.at != Vector3.INF else [], with_us = _aboard() }) }
+func _aboard() -> bool: return g.world.rides.values().any(func(v: RideView) -> bool: return not v._with.is_empty() or (v.cars and not v.cars._with.is_empty()))
 func _state() -> Dictionary:
 	var n := g.net
 	var o := { state = n.state, code = n.code, look = n.look, error = n.error, missed = n.missed, playing = g.playing, people = n.people.map(func(p: Dictionary) -> String: return p.name), me = n._me, keeper = n._keeper, seeing = n.seeing, sent = n._sent.size(), speed = g.speed, visit = g.co.visit, puppet = g.co.puppet, saves = Save.list().size(), names = Save.list().map(func(q: Dictionary) -> String: return q.title), asked = g.hud.modal != null, hands = g.co.hands if g.co else {} }

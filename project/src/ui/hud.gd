@@ -17,6 +17,7 @@ var sheet := PanelContainer.new()
 var page: Page = null
 var stack: Array[Callable] = []     # how to make the pages underneath
 var floats := Floats.new()
+var friends := Friends.new()        # the other players in the park
 var toasts := UI.col(3)
 var dim := ColorRect.new()
 var modal: Control = null
@@ -41,7 +42,8 @@ func setup(game: Game) -> Hud:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	floats.g = g
 	floats.hud = self
-	for n in [floats, goals, top, right, low, sheet, toasts, dim]: root.add_child(n)
+	friends.setup(g, self)
+	for n in [floats, goals, friends, top, right, low, friends.row, friends.signs, sheet, friends.card, toasts, dim]: root.add_child(n)
 	dim.color = Color(0.08, 0.07, 0.16, 0.55)
 	dim.visible = false
 	sheet.add_theme_stylebox_override("panel", UI.box("panel", 7, 6, 5, 8))
@@ -72,6 +74,7 @@ func fit(size: Vector2) -> void:
 	root.size = Vector2(W, H)
 	dim.size = root.size
 	floats.size = root.size
+	friends.size = root.size
 	if low.get_child_count() > 0: tool_bar() # the buttons stand in one row or in two
 	_place()
 	if page: _reopen()
@@ -113,6 +116,7 @@ func _place() -> void:
 	top.visible = not hidden_
 	right.visible = not hidden_
 	goals.visible = not hidden_ and not (tall_ and sheet.visible) and g.tool == null
+	friends.place(s)
 	_put_toasts()
 	if seat_bar: seat_bar.place(root.size, s)
 	if modal:
@@ -393,6 +397,7 @@ func _type_in(id: int) -> void:
 func frame(dt: float) -> void:
 	_t += dt
 	floats.queue_redraw()
+	friends.frame(dt)
 	if not _later.is_empty() and not g.riding and modal == null: _later.pop_front().call()
 	if low.visible and low.get_combined_minimum_size().y != _low.y: _place() # words that wrap find their height one frame late
 	if _t < 0.2: return

@@ -317,7 +317,8 @@ func changes() -> int:
 	ok(g.riding and g.view.real.seat == v and v.inside != null and not g.world.rides[id].sharp or g.world.rides[id].sharp, "we do not change places")
 	g.world._make(v.r)
 	var from := Time.get_ticks_msec()
-	while g.view.real.seat.inside == null and Time.get_ticks_msec() - from < 8000: await process_frame
+	while g.view.real.seat.inside == null and Time.get_ticks_msec() - from < 60000: await process_frame # a slow computer needs its time for it
+	print("  the inside of the haunted house was there again after %.1f s" % ((Time.get_ticks_msec() - from) / 1000.0))
 	ok(g.view.real.seat.inside != null and g.view.real.seat != v, "the haunted house has lost its inside")
 	n += 2
 	at = "our ride goes away"

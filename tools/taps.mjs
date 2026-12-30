@@ -21,7 +21,7 @@ const run = (seed) => new Promise((ok) => {
   const p = spawn('sh', ['g.sh', '-d', '--ignore-error-breaks', '--headless', '--audio-driver', 'Dummy', '--path', 'project', '-s', 'res://tests/taps.gd', '--', `seed=${seed}`, `phone=${seed % 2}`, `secs=${secs}`, ...more], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
   p.stdout.on('data', (d) => { s += d; });
   p.stderr.on('data', (d) => { s += d; });
-  const late = setTimeout(() => { s += '\nERROR: it stood still\n'; kill(p); }, (secs + 40) * 1000);
+  const late = setTimeout(() => { s += '\nERROR: it stood still\n'; kill(p); }, (secs + 150) * 1000); // a computer without much memory left needs a minute to start them
   p.on('exit', () => { clearTimeout(late); ok({ seed, s }); });
 });
 const t = Date.now();

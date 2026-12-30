@@ -7,6 +7,8 @@
 | Never tried on a real phone | Checked at phone sizes on a computer. Touch feel, heat and frame rate are unknown, above all for **Ride it**, which asks much more of the graphics chip than the park does |
 | Sound never heard by a person | It plays, and its loudness was measured. Whether it sounds good is unknown |
 | Online tested from one computer only | Three copies at once through the live site, and a browser together with the Windows version. Two people on different networks are untested |
+| Two people on one ride do not see the same moment | Each game drives its own trains. They sit beside each other all the same |
+| No filter for what people write to each other | Only those with the full link can write and read. The server takes out control characters and brackets, nothing else |
 | Sending a link with a phone's share sheet | Not tried on a phone |
 | A browser may clear away parks that were never shared | The game asks the browser to keep them, and the browser decides. Safari removes what a site has kept after seven days of browsing without a visit, but not for a game on the Home Screen. A shared park is also kept by the site, and a park can be saved to a file |
 | The same park open in two copies of the Windows version | The copy that saves last wins. In a browser this cannot happen |

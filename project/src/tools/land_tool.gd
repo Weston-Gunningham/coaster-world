@@ -40,6 +40,11 @@ func _mode(m: String) -> void:
 	else: g.hint("land")
 	g.hud.tool_bar()
 
+func work() -> Array: return ["land", mode]
+func held() -> Dictionary:
+	if mode == "buy": return { k = "plot", p = plot } if plot >= 0 else {}
+	return { k = "area", x = _at.x - (_size() - 1) / 2, y = _at.y - (_size() - 1) / 2, n = _size() } if _at.x >= 0 and (g.mouse or _down) else {}
+
 # ---- plots for sale
 func _sale() -> void:
 	var l := []

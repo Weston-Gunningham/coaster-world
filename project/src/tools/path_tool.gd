@@ -22,6 +22,11 @@ func stop() -> void:
 	RenderingServer.global_shader_parameter_set("grid", 0.0)
 	g.world.mark([])
 
+func work() -> Array: return ["rub" if rub else "path"]
+func held() -> Dictionary:
+	var c := []
+	for i in range(0, _cells.size(), 4): c.append_array(_cells.slice(i, i + 3))
+	return { k = "path", c = c, o = _bad == "" } if not c.is_empty() else {}
 ## The path under the pointer, or the land.
 func _spot(p: Vector2) -> Vector3i:
 	var q := g.world.pick(p)

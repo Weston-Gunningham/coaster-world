@@ -255,6 +255,72 @@ async function wipe(dir) {
   await c.query('delete from coaster_parks');
   await c.end();
 }
+test('everybody sees what the others are doing just now', async () => {
+  const W = await world(), a = new Player(W.s.port, 'Ann');
+  const { code } = await a.make(park('x'));
+  a.say({ t: 'here', d: { a: ['tool', 'path'], p: [1, 2, 3], t: { k: 'path', c: [1, 2, 7] } } }); // nobody is there yet
+  a.say({ t: 'here', d: { t: null, p: [4, 5, 6] } });
+  const b = new Player(W.s.port, 'Bo');
+  const come = b.join(code);
+  await a.hand(park('x'));
+  await come;
+  assert.deepEqual(await b.next('here'), { t: 'here', f: a.in.me, d: { a: ['tool', 'path'], p: [4, 5, 6] } }, 'whoever comes in gets all of it, and nothing that is over');
+  a.say({ t: 'here', d: { p: [7, 8, 9] } });
+  assert.deepEqual(await b.next('here'), { t: 'here', f: a.in.me, d: { p: [7, 8, 9] } }, 'later only what has changed');
+  b.say({ t: 'here', d: { a: ['look'] } });
+  assert.deepEqual(await a.next('here'), { t: 'here', f: b.in.me, d: { a: ['look'] } });
+  for (const d of [null, 7, [], {}, 'x', { long: 1 }, { __proto__: 1, constructor: 2 }, { A: 1 }, { t: 'x'.repeat(8000) }]) a.say({ t: 'here', d }); // rubbish goes no further
+  a.say({ t: 'here', d: { p: [0, 0, 0] } });
+  assert.deepEqual((await b.next('here')).d, { p: [0, 0, 0] });
+  for (let i = 0; i < 60; i++) a.say({ t: 'here', d: { p: [i, 0, 0] } }); // a game that has run wild
+  await nap(150);
+  const n = b.got.filter((m) => m.t === 'here').length;
+  assert.ok(n >= 12 && n <= 50, 'so many went through: ' + n); // 25 in a second, and a second may end in between
+  a.end(); b.end();
+  await W.end();
+});
+
+test('a wave, a place to look at, and a few words', async () => {
+  const W = await world(), a = new Player(W.s.port, 'Ann'), b = new Player(W.s.port, 'Bo'), c = new Player(W.s.port, 'Cy');
+  const { code, look } = await a.make(park('x'));
+  a.say({ t: 'hi', k: 'say', s: 'said to nobody' });
+  assert.equal((await a.next('said')).s, 'said to nobody');
+  let come = b.join(code);
+  await a.hand(park('x'));
+  await come;
+  assert.deepEqual((await b.next('talk')).l.map((m) => [m.n, m.f, m.w, m.s]), [[1, a.in.me, 'Ann', 'said to nobody']], 'whoever comes in reads what was said');
+  come = c.join(look);
+  await a.hand(park('x'));
+  await come;
+  a.say({ t: 'hi', k: 'wave' });
+  assert.deepEqual(await b.next('hi'), { t: 'hi', f: a.in.me, k: 'wave' });
+  assert.deepEqual(await c.next('hi'), { t: 'hi', f: a.in.me, k: 'wave' });
+  b.say({ t: 'hi', k: 'look', p: [10.123, 1, 20] });
+  assert.deepEqual(await a.next('hi'), { t: 'hi', f: b.in.me, k: 'look', p: [10.12, 1, 20] });
+  b.say({ t: 'hi', k: 'ride', r: 12, p: ['x', 1, 2], s: 'smuggled' });
+  assert.deepEqual(await a.next('hi'), { t: 'hi', f: b.in.me, k: 'ride', r: 12 });
+  await c.next('hi'); await c.next('hi');
+  b.say({ t: 'hi', k: 'say', s: '  Come [b]over\n <i>here ' + 'x'.repeat(200) });
+  const t = await a.next('hi');
+  assert.match(t.s, /^Come bover i?here x+$/);
+  assert.equal(t.s.length, 80);
+  assert.equal(t.w, 'Bo');
+  assert.equal((await b.next('said')).s, t.s, 'and whoever said it knows that it has arrived');
+  c.say({ t: 'hi', k: 'say', s: 'may I?' }); // only looking round
+  c.say({ t: 'hi', k: 'look', p: [1, 1, 1] });
+  c.say({ t: 'hi', k: 'heart' });
+  assert.equal((await a.next('hi')).k, 'heart');
+  for (const k of ['', 'shout', null, {}, '__proto__']) b.say({ t: 'hi', k });
+  b.say({ t: 'hi', k: 'say', s: ' <> ' });
+  for (let i = 0; i < 30; i++) b.say({ t: 'hi', k: 'wow' });
+  await nap(150);
+  const n = a.got.filter((m) => m.t === 'hi').length;
+  assert.ok(n >= 3 && n <= 8, 'nobody can ring all the time: ' + n);
+  assert.ok(!c.got.some((m) => ['said', 'talk'].includes(m.t) || m.k === 'say'), 'what is said stays among those who build');
+  for (const p of [a, b, c]) p.end();
+  await W.end();
+});
+
 test('parks outlive the server, and a park it lost comes back from a player', async () => {
   const W = await world(), a = new Player(W.s.port, 'Ann');
   const { code, look } = await a.make(park('kept'));
